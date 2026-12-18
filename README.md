@@ -1,0 +1,100 @@
+# Ares
+
+A workout tracker for a home routine built on resistance bands. It's a native Android app
+(Kotlin + Jetpack Compose). Workouts are saved to Firebase under your Google account, so they
+survive reinstalls and follow you to a new phone.
+
+- Monday Push, Tuesday Pull, Wednesday Legs, Thursday and Friday Full Body (all with core work);
+  the weekend is rest days with a 10K-step walk. Every exercise is 3 sets of 12.
+- Tap a set to tick it off (today only; other days are read-only). Swipe sideways to change day.
+- History lists every day you trained. Logging works offline and syncs when you're back online.
+
+The plan lives in `android/app/src/main/java/com/kartikey/ares/data/WorkoutPlan.kt`.
+
+## Project layout
+
+| Path | What it is |
+|---|---|
+| `android/` | The Android app (`./gradlew assembleRelease` builds it) |
+| `firestore.rules` | Firestore security rules: each person can only reach their own data |
+| `.github/workflows/android.yml` | Builds and tests the app, then uploads the APK |
+| `export.html` | One-off page that saves the old web version's history to a file |
+| `index.html`, `manifest.json`, `sw.js`, `icon.svg` | The old web version; to be removed once history is moved |
+
+## One-time setup
+
+The app needs a Firebase project, and a fixed signing key that GitHub Actions signs every build
+with. Without that key, Google sign-in fails and new builds won't install over old ones.
+
+### 1. Create the signing key
+
+On any computer with Java installed:
+
+```bash
+keytool -genkeypair -v -keystore ares-release.jks -alias ares -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Keep `ares-release.jks` and its password somewhere safe, outside this repository. If it's lost,
+future builds can't update the installed app.
+
+Get its SHA-1 fingerprint (Firebase asks for it in step 2):
+
+```bash
+keytool -list -v -keystore ares-release.jks -alias ares
+```
+
+### 2. Set up Firebase
+
+In the [Firebase console](https://console.firebase.google.com):
+
+1. **Create a project** (any name, for example "Ares"). Analytics isn't needed.
+2. **Add an Android app** with package name `com.kartikey.ares` and the SHA-1 from step 1.
+   Download the `google-services.json` it gives you. Don't commit it: this repository is public.
+3. **Authentication → Get started → Sign-in method → Google → Enable**, then save.
+4. **Firestore Database → Create database** in production mode, in a location near you.
+   Then open the **Rules** tab, replace everything with the contents of `firestore.rules`, and
+   **Publish**.
+
+### 3. Add the GitHub secrets
+
+In this repository on GitHub: **Settings → Secrets and variables → Actions → New repository secret**.
+
+| Secret | Value |
+|---|---|
+| `GOOGLE_SERVICES_JSON` | The whole contents of `google-services.json` |
+| `ARES_KEYSTORE_BASE64` | `ares-release.jks` as base64: `base64 -w0 ares-release.jks` (macOS: `base64 -i ares-release.jks`) |
+| `ARES_KEYSTORE_PASSWORD` | The keystore password |
+| `ARES_KEY_ALIAS` | `ares` |
+| `ARES_KEY_PASSWORD` | The key password (the same as the keystore password unless you chose otherwise) |
+
+### 4. Build and install
+
+Every push to `main` builds the app. To build by hand: **Actions → Build Ares Android → Run
+workflow**. When it finishes, download **Ares-apk** from the run's page, unzip it, and open
+`app-release.apk` on your phone.
+
+## Moving history from the old web version
+
+The web version kept workouts only in the browser it ran in.
+
+1. In that same browser (or the installed web app), open `export.html` on the site where Ares
+   is hosted, for example `https://your-ares-site.vercel.app/export.html`. Tap **Download backup file**.
+2. In the Android app, sign in, open **History**, tap **Import old history** and pick the file.
+
+Importing adds to what's already saved and never removes anything, so importing twice is safe.
+
+If the new app is installed as an update over an old Android build of Ares signed with the same
+key, it finds that build's history and imports it automatically after you sign in.
+
+## Building locally
+
+Needs JDK 17 or newer and the Android SDK (set `sdk.dir` in `android/local.properties`, or
+`ANDROID_HOME`).
+
+```bash
+cd android && ./gradlew testDebugUnitTest assembleDebug
+```
+
+Put `google-services.json` in `android/app/` to build a version that can sign in. Without it the
+app builds but shows a setup message. The screen tests save pictures of each screen to
+`android/app/build/screenshots/`.

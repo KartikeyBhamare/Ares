@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08090b">
+<title>Ares – save your history</title>
+<style>
+:root{--bg:#08090b;--surface:#111318;--surface2:#171a20;--text:#f5f7fa;--muted:#8e96a3;--accent:#d7ff45}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:520px;margin:auto;padding:28px 16px}
+h1{font-size:25px;margin:0 0 6px}
+p{color:var(--muted);margin:0 0 14px}
+.card{background:var(--surface);border-radius:20px;padding:20px;margin:16px 0}
+.count{font-size:34px;font-weight:800;color:var(--accent)}
+button{display:block;width:100%;border:0;border-radius:13px;padding:14px;margin-top:10px;font-size:15px;font-weight:700}
+.primary{background:var(--accent);color:#10120d}
+.secondary{background:var(--surface2);color:var(--text)}
+button[disabled]{opacity:.4}
+#status{min-height:1.4em;color:var(--accent);margin-top:12px}
+ol{color:var(--muted);padding-left:20px;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Save your Ares history</h1>
+  <p>Saves the workouts this browser has logged into a file you can import into the new Ares Android app.</p>
+
+  <section class="card">
+    <div class="count" id="count">…</div>
+    <p id="summary"></p>
+    <button class="primary" id="download">Download backup file</button>
+    <button class="secondary" id="share">Share file</button>
+    <div id="status"></div>
+  </section>
+
+  <section class="card">
+    <ol>
+      <li>Save the file to your phone (Downloads or Drive).</li>
+      <li>In the Ares app, sign in, then open History.</li>
+      <li>Tap <b>Import old history</b> and pick the file.</li>
+    </ol>
+  </section>
+</main>
+<script>
+// The old app kept everything in localStorage under this key:
+// {"2026-12-15|Band Row|1": {"done": true}, ...}
+const KEY = "ares-log-v6";
+const raw = localStorage.getItem(KEY) || "{}";
+let log = {};
+try { log = JSON.parse(raw) || {}; } catch (e) { log = {}; }
+
+const done = Object.keys(log).filter(k => log[k] && log[k].done);
+const days = new Set(done.map(k => k.split("|")[0]));
+document.getElementById("count").textContent = done.length + " sets";
+document.getElementById("summary").textContent = done.length
+  ? "Logged across " + days.size + " day" + (days.size === 1 ? "" : "s") + " in this browser."
+  : "No workouts found in this browser. Open this page in the browser (or installed app) where you used Ares.";
+
+const fileName = "ares-history-" + new Date().toISOString().slice(0, 10) + ".json";
+const file = () => new File([JSON.stringify({ [KEY]: log }, null, 1)], fileName, { type: "application/json" });
+const status = msg => document.getElementById("status").textContent = msg;
+
+const download = document.getElementById("download");
+const share = document.getElementById("share");
+download.disabled = share.disabled = !done.length;
+
+download.onclick = () => {
+  const url = URL.createObjectURL(file());
+  const a = Object.assign(document.createElement("a"), { href: url, download: fileName });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status("Saved " + fileName);
+};
+
+if (!(navigator.canShare && navigator.canShare({ files: [file()] }))) share.style.display = "none";
+share.onclick = async () => {
+  try { await navigator.share({ files: [file()], title: "Ares history" }); status("Shared."); }
+  catch (e) { if (e.name !== "AbortError") status("Couldn't share: " + e.message); }
+};
+</script>
+</body>
+</html>

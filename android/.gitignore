@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+
+# Firebase config: provided by the GOOGLE_SERVICES_JSON secret in CI (this repo is public).
+app/google-services.json
+
+# Signing keys never go in git.
+*.jks
+*.keystore
