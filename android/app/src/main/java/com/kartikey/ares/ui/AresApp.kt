@@ -4,7 +4,6 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,7 +51,6 @@ fun AresApp(vm: AresViewModel = viewModel()) {
         onPauseOrDispose { }
     }
 
-    val accent by animateColorAsState(AresColors.accentFor(state.selectedDay), label = "accent")
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importFromFile(uri)
     }
@@ -62,14 +60,14 @@ fun AresApp(vm: AresViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0.dp),
     ) { scaffoldPadding ->
-        // Lists scroll under the system bars, so pad their content rather than the screen.
-        val insets = WindowInsets.safeDrawing.asPaddingValues()
+        // Screens scroll under the system bars, so they pad their content by these instead.
+        val system = WindowInsets.safeDrawing.asPaddingValues()
         val direction = LocalLayoutDirection.current
-        val padding = PaddingValues(
-            start = insets.calculateStartPadding(direction) + 13.dp,
-            end = insets.calculateEndPadding(direction) + 13.dp,
-            top = insets.calculateTopPadding() + 20.dp,
-            bottom = insets.calculateBottomPadding() + scaffoldPadding.calculateBottomPadding() + 35.dp,
+        val insets = PaddingValues(
+            start = system.calculateStartPadding(direction),
+            end = system.calculateEndPadding(direction),
+            top = system.calculateTopPadding(),
+            bottom = system.calculateBottomPadding() + scaffoldPadding.calculateBottomPadding(),
         )
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 620.dp)) {
@@ -77,34 +75,25 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                     AuthState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = AresColors.Brand)
                     }
-                    AuthState.NotConfigured, AuthState.SignedOut -> SignInScreen(
-                        configured = a == AuthState.SignedOut,
+                    AuthState.SignedOut -> SignInScreen(
                         busy = state.signingIn,
                         error = state.signInError,
-                        contentPadding = padding,
+                        insets = insets,
                         onSignIn = { scope.launch { vm.signIn(context as Activity) } },
                     )
-                    is AuthState.SignedIn -> when (state.screen) {
-                        Screen.Workout -> WorkoutScreen(
-                            state = state,
-                            log = log.orEmpty(),
-                            accent = accent,
-                            contentPadding = padding,
-                            onShowHistory = vm::showHistory,
-                            onChangeWeek = vm::changeWeek,
-                            onSelectDay = vm::selectDay,
-                            onSwipeDay = vm::swipeDay,
-                            onToggleSet = { exercise, set ->
-                                if (vm.toggleSet(exercise, set)) context.setTickVibration()
-                            },
-                        )
+                    AuthState.Local, is AuthState.SignedIn -> when (state.screen) {
+                        Screen.Workout -> WorkoutScreen(state = state, log = log.orEmpty(), insets = insets, actions = vm)
                         Screen.History -> {
                             BackHandler(onBack = vm::showWorkout)
                             HistoryScreen(
                                 days = log?.history(),
-                                accent = accent,
-                                accountLabel = listOfNotNull(a.name, a.email).joinToString(" · ").ifEmpty { "Signed in" },
-                                contentPadding = padding,
+                                accent = AresColors.accentFor(state.selectedDate.dayOfWeek),
+                                account = if (a is AuthState.SignedIn) {
+                                    Account.Google(listOfNotNull(a.name, a.email).joinToString(" · ").ifEmpty { "Signed in" })
+                                } else {
+                                    Account.ThisPhone
+                                },
+                                insets = insets,
                                 onBack = vm::showWorkout,
                                 onImport = { pickBackup.launch(arrayOf("application/json", "text/plain", "*/*")) },
                                 onSignOut = vm::signOut,

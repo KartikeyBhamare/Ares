@@ -1,17 +1,22 @@
 package com.kartikey.ares.ui
 
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
+import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,11 +29,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
+import com.kartikey.ares.data.Band
+import kotlinx.coroutines.delay
 
 /** The raised square tile the logo and the history button sit in. */
 @Composable
@@ -76,32 +83,88 @@ fun CalendarIcon(color: Color, modifier: Modifier = Modifier.size(28.dp)) {
     }
 }
 
+/** A tick mark, drawn up to [progress] (0 to 1) so it can animate in. */
+@Composable
+fun CheckMark(color: Color, modifier: Modifier, progress: Float = 1f, strokeWidth: Dp = 5.dp) {
+    Canvas(modifier) {
+        val a = Offset(size.width * 0.27f, size.height * 0.53f)
+        val b = Offset(size.width * 0.43f, size.height * 0.69f)
+        val c = Offset(size.width * 0.75f, size.height * 0.35f)
+        val first = (b - a).getDistance()
+        val second = (c - b).getDistance()
+        val drawn = (first + second) * progress.coerceIn(0f, 1f)
+        val w = strokeWidth.toPx()
+        if (drawn <= 0f) return@Canvas
+        drawLine(color, a, a + (b - a) * (drawn / first).coerceAtMost(1f), w, StrokeCap.Round)
+        if (drawn > first) drawLine(color, b, b + (c - b) * ((drawn - first) / second), w, StrokeCap.Round)
+    }
+}
+
 private fun DrawScope.line(color: Color, x1: Float, y1: Float, x2: Float, y2: Float, u: Float, width: Float) =
     drawLine(color, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), width, StrokeCap.Round)
 
-/** The circular progress meter on the day summary. */
+/** The circular progress meter on the day summary; fills smoothly and shows a tick at 100%. */
 @Composable
 fun ProgressRing(percent: Int, accent: Color, modifier: Modifier = Modifier, size: Dp = 70.dp) {
+    val shown by animateFloatAsState(percent / 100f, tween(600), label = "ring")
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val width = 7.dp.toPx()
             val inset = width / 2
             val arcSize = Size(this.size.width - width, this.size.height - width)
             drawArc(AresColors.Surface2, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(width))
-            drawArc(accent, -90f, 360f * percent / 100f, false, Offset(inset, inset), arcSize, style = Stroke(width))
+            drawArc(accent, -90f, 360f * shown, false, Offset(inset, inset), arcSize, style = Stroke(width, cap = StrokeCap.Round))
         }
-        Text("$percent%", color = AresColors.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        if (percent >= 100) {
+            CheckMark(accent, Modifier.size(size * 0.62f), strokeWidth = 4.dp)
+        } else {
+            Text("$percent%", color = AresColors.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        }
     }
 }
 
-/** A short, firm buzz when a set is ticked (60 ms, as in the old app). */
-fun Context.setTickVibration() {
-    val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
-        getSystemService(VibratorManager::class.java)?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        getSystemService(Vibrator::class.java)
+/** A filled or quiet rounded button used across the app. */
+@Composable
+fun PillButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    background: Color = AresColors.Surface2,
+    contentColor: Color = AresColors.Text,
+    padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(padding),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = contentColor, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+}
+
+/** A band colour swatch; dark bands get a light rim so they show on the dark theme. */
+@Composable
+fun BandSwatch(band: Band, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .clip(CircleShape)
+            .background(Color(band.argb))
+            .border(1.dp, Color.White.copy(alpha = if (band == Band.BLACK) 0.35f else 0.12f), CircleShape),
+    )
+}
+
+/** "1:05" from seconds. */
+fun formatClock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+/** The current [SystemClock.elapsedRealtime], refreshed several times a second, for countdowns. */
+@Composable
+fun rememberElapsedRealtime(): Long {
+    val now by produceState(SystemClock.elapsedRealtime()) {
+        while (true) {
+            value = SystemClock.elapsedRealtime()
+            delay(100)
+        }
     }
-    if (vibrator?.hasVibrator() != true) return
-    vibrator.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+    return now
 }

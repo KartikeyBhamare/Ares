@@ -30,11 +30,13 @@ class LegacyHistoryTest {
     fun `reads completed sets and skips undone or malformed entries`() {
         val log = LegacyHistory.parse(oldAppLog)
         assertEquals(setOf("2026-12-14", "2026-12-15"), log.keys)
-        assertEquals(setOf(1, 2), log["2026-12-15"]!!["Band Row"])
-        assertEquals(setOf(1), log["2026-12-15"]!!["Band Chest Press / Push-ups"])
-        assertEquals(setOf(1), log["2026-12-14"]!![WorkoutPlan.WALK])
-        assertEquals(setOf(2), log["2026-12-14"]!!["Odd|Name"])
+        assertEquals(setOf(1, 2), log["2026-12-15"]!!["Band Row"]!!.keys)
+        assertEquals(setOf(1), log["2026-12-15"]!!["Band Chest Press / Push-ups"]!!.keys)
+        assertEquals(setOf(1), log["2026-12-14"]!![WorkoutPlan.WALK]!!.keys)
+        assertEquals(setOf(2), log["2026-12-14"]!!["Odd|Name"]!!.keys)
         assertNull(log["2026-12-15"]!!["Plank"])
+        // The old app recorded no details.
+        assertEquals(SetEntry(), log["2026-12-15"]!!["Band Row"]!![1])
     }
 
     @Test

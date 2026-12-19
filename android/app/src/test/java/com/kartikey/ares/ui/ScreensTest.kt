@@ -1,6 +1,7 @@
 package com.kartikey.ares.ui
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,9 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -18,10 +22,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import com.kartikey.ares.ActiveTimer
+import com.kartikey.ares.Celebration
 import com.kartikey.ares.UiState
+import com.kartikey.ares.WorkoutActions
+import com.kartikey.ares.data.Band
+import com.kartikey.ares.data.Exercise
+import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.WorkoutLog
+import com.kartikey.ares.data.WorkoutPlan
 import com.kartikey.ares.data.history
+import com.kartikey.ares.data.with
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,82 +58,166 @@ class ScreensTest {
     val compose = createComposeRule()
 
     private val thursday = LocalDate.of(2026, 12, 17)
-    private val log: WorkoutLog = mapOf(
-        thursday.toString() to mapOf("Band Squat" to setOf(1, 2, 3), "Band Chest Press" to setOf(1)),
-        "2026-12-15" to mapOf("Band Row" to setOf(1, 2, 3), "Band Face Pull" to setOf(1, 2), "Dead Bug" to setOf(1, 2, 3)),
-    )
-    private val padding = PaddingValues(start = 13.dp, end = 13.dp, top = 20.dp, bottom = 35.dp)
+    private val monday = thursday.minusDays(3)
+    private val tuesday = thursday.minusDays(2)
+    private val insets = PaddingValues(top = 24.dp, bottom = 16.dp)
+
+    /** Monday done, Tuesday and Wednesday started, Thursday (today) part done with details. */
+    private val log: WorkoutLog = run {
+        var l: WorkoutLog = emptyMap()
+        WorkoutPlan.forDay(DayOfWeek.MONDAY).exercises.forEach { ex -> for (s in 1..ex.sets) l = l.with(monday, ex.name, s, SetEntry(reps = 12)) }
+        l = l.with(tuesday, "Band Row", 1, SetEntry(reps = 12, band = Band.RED))
+            .with(tuesday, "Band Row", 2, SetEntry(reps = 12, band = Band.RED))
+            .with(tuesday, "Band Row", 3, SetEntry(reps = 10, band = Band.RED))
+            .with(tuesday, "Band Face Pull", 1, SetEntry())
+            .with(thursday.minusDays(1), "Band Squat", 1, SetEntry())
+        for (s in 1..3) l = l.with(thursday, "Band Squat", s, SetEntry(reps = 12, band = Band.GREEN))
+        l.with(thursday, "Band Chest Press", 1, SetEntry(reps = 10, band = Band.BLUE))
+    }
+
+    private class Recorder : WorkoutActions {
+        val calls = mutableListOf<String>()
+        override fun tapSet(date: LocalDate, exercise: Exercise, set: Int) { calls += "tap ${exercise.name} $set" }
+        override fun selectDate(date: LocalDate) { calls += "select $date" }
+        override fun editDay(date: LocalDate) { calls += "edit $date" }
+        override fun stopTimer() { calls += "stop" }
+        override fun addRestTime() { calls += "+15" }
+        override fun dismissCelebration() { calls += "dismiss" }
+    }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent {
         AresTheme { Box(Modifier.fillMaxSize().background(AresColors.Background)) { content() } }
     }
 
-    private fun workout(state: UiState, onToggle: (String, Int) -> Unit = { _, _ -> }, onSwipe: (Int) -> Unit = {}) = show {
-        WorkoutScreen(
-            state = state,
-            log = log,
-            accent = AresColors.accentFor(state.selectedDay),
-            contentPadding = padding,
-            onShowHistory = {},
-            onChangeWeek = {},
-            onSelectDay = {},
-            onSwipeDay = onSwipe,
-            onToggleSet = onToggle,
-        )
-    }
+    private fun today(selected: LocalDate = thursday, editing: LocalDate? = null) =
+        UiState(today = thursday, selectedDate = selected, editingDate = editing)
 
     @Test
-    fun `today's workout shows progress and sets can be ticked`() {
-        var toggled: Pair<String, Int>? = null
-        workout(UiState(today = thursday, weekOffset = 0, selectedDay = DayOfWeek.THURSDAY), onToggle = { e, s -> toggled = e to s })
+    fun `today shows progress, streak and day status, and sets can be tapped`() {
+        val actions = Recorder()
+        show { WorkoutScreen(today(), log, insets, actions) }
 
-        compose.onNodeWithText("Full Body + Core").assertExists()
+        shown("Full Body + Core").assertExists()
         compose.onNodeWithText("13%").assertExists() // 4 of 30 sets
-        compose.onNodeWithText("14 Dec – 20 Dec").assertExists()
+        compose.onNodeWithText("🔥 4-day streak").assertExists()
+        compose.onNodeWithContentDescription("Monday 14, complete").assertExists()
+        compose.onNodeWithContentDescription("Tuesday 15, started").assertExists()
+        compose.onNodeWithContentDescription("Band Chest Press set 1, done, 10 reps · Blue band").assertExists()
+        compose.onNodeWithText("Today").assertDoesNotExist()
         save("workout-today")
 
         compose.onNodeWithContentDescription("Band Lat Pulldown set 2, not done").performClick()
-        assertEquals("Band Lat Pulldown" to 2, toggled)
+        assertTrue("tap Band Lat Pulldown 2" in actions.calls)
     }
 
     @Test
-    fun `other days are read-only`() {
-        workout(UiState(today = thursday, weekOffset = 0, selectedDay = DayOfWeek.TUESDAY))
-        compose.onNodeWithText("Pull + Core").assertExists()
-        compose.onNodeWithContentDescription("Band Row set 1, done").assertIsNotEnabled()
+    fun `a past day is read-only until you choose to edit it`() {
+        val actions = Recorder()
+        show { WorkoutScreen(today(selected = tuesday), log, insets, actions) }
+        shown("Pull + Core").assertExists()
+        compose.onNodeWithText("Today").assertExists()
+        compose.onNodeWithContentDescription("Band Row set 1, done, 12 reps · Red band").assertIsNotEnabled()
         save("workout-past-day")
+
+        shown("Edit").performClick()
+        assertTrue("edit $tuesday" in actions.calls)
     }
 
     @Test
-    fun `swiping left moves to the next day`() {
-        var swiped = 0
-        workout(UiState(today = thursday, weekOffset = 0, selectedDay = DayOfWeek.THURSDAY), onSwipe = { swiped = it })
-        compose.onRoot().performTouchInput { swipeLeft() }
-        assertEquals(1, swiped)
+    fun `an unlocked past day can be filled in`() {
+        show { WorkoutScreen(today(selected = tuesday, editing = tuesday), log, insets, Recorder()) }
+        shown("Done").assertExists()
+        compose.onNodeWithContentDescription("Band Row set 1, done, 12 reps · Red band").assertIsEnabled()
     }
 
     @Test
-    fun `rest day shows the walk`() {
-        workout(UiState(today = thursday, weekOffset = 0, selectedDay = DayOfWeek.SATURDAY))
-        compose.onNodeWithText("Rest Day").assertExists()
-        compose.onNodeWithText("10,000 steps").assertExists()
-        save("workout-rest-day")
+    fun `swiping moves to the next day`() {
+        val actions = Recorder()
+        show { WorkoutScreen(today(), log, insets, actions) }
+        shown("Full Body + Core").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals("select ${thursday.plusDays(1)}", actions.calls.last { it.startsWith("select") })
     }
 
     @Test
-    fun `history lists logged days newest first`() {
+    fun `rest timer counts down with +15 s and skip`() {
+        val actions = Recorder()
+        val now = SystemClock.elapsedRealtime()
+        compose.mainClock.autoAdvance = false // the countdown ticks forever
+        show { WorkoutScreen(today().copy(timer = ActiveTimer.Rest(now - 13_000, now + 47_000)), log, insets, actions) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("REST").assertExists()
+        compose.onNodeWithText("0:47").assertExists()
+        save("timer-rest")
+        compose.onNodeWithText("+15 s").performClick()
+        compose.onNodeWithText("Skip").performClick()
+        assertEquals(listOf("+15", "stop"), actions.calls.filter { it == "+15" || it == "stop" })
+    }
+
+    @Test
+    fun `a timed set shows its countdown`() {
+        val now = SystemClock.elapsedRealtime()
+        compose.mainClock.autoAdvance = false
+        val work = ActiveTimer.Work(thursday, "Plank", 1, now - 8_000, now + 22_000)
+        show { WorkoutScreen(today().copy(timer = work), log, insets, Recorder()) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("PLANK · SET 1").assertExists()
+        compose.onNodeWithText("0:22").assertExists()
+        save("timer-work")
+    }
+
+    @Test
+    fun `finishing the day celebrates`() {
+        val actions = Recorder()
+        show { WorkoutScreen(today().copy(celebration = Celebration("Full Body + Core", 30, 5)), log, insets, actions) }
+        compose.onNodeWithText("Workout complete").assertExists()
+        compose.onNodeWithText("🔥 5-day streak").assertExists()
+        save("celebration")
+        compose.onNodeWithText("Nice").performClick()
+        assertTrue("dismiss" in actions.calls)
+    }
+
+    @Test
+    fun `set details sheet records reps and band`() {
+        var saved: SetEntry? = null
+        val row = Exercise("Band Row", 3, com.kartikey.ares.data.Target.Reps(12))
+        show {
+            Box(Modifier.background(AresColors.Surface)) {
+                SetDetails(
+                    exercise = row,
+                    set = 2,
+                    existing = null,
+                    suggested = SetEntry(reps = 12, band = Band.RED),
+                    lastTime = lastTimeText(log, row, thursday),
+                    accent = AresColors.accentFor(DayOfWeek.TUESDAY),
+                    onSave = { saved = it },
+                    onRemove = {},
+                    onCancel = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Last time: Tue 15 Dec · 12, 12, 10 reps · Red band").assertExists()
+        compose.onNodeWithContentDescription("More reps").performClick()
+        compose.onNodeWithContentDescription("More reps").performClick()
+        compose.onNodeWithText("Blue").performClick()
+        save("set-sheet")
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(SetEntry(reps = 14, band = Band.BLUE), saved)
+    }
+
+    @Test
+    fun `history shows set details and where data is kept`() {
         show {
             HistoryScreen(
                 days = log.history(),
                 accent = AresColors.accentFor(DayOfWeek.THURSDAY),
-                accountLabel = "Alex · alex@example.com",
-                contentPadding = padding,
+                account = Account.ThisPhone,
+                insets = insets,
                 onBack = {}, onImport = {}, onSignOut = {},
             )
         }
         compose.onNodeWithText("Workout History").assertExists()
-        compose.onNodeWithText("Band Face Pull").assertExists()
-        compose.onNodeWithText("Import old history").assertExists()
+        compose.onNodeWithText("12, 12, 12 reps · Green band").assertExists()
         save("history")
     }
 
@@ -130,29 +227,32 @@ class ScreensTest {
             HistoryScreen(
                 days = emptyList(),
                 accent = AresColors.Brand,
-                accountLabel = "alex@example.com",
-                contentPadding = padding,
+                account = Account.Google("Alex · alex@example.com"),
+                insets = insets,
                 onBack = {}, onImport = {}, onSignOut = {},
             )
         }
         compose.onNodeWithText("No workouts logged yet").assertExists()
+        compose.onNodeWithText("Sign out").assertExists()
         save("history-empty")
     }
 
     @Test
     fun `sign in screen`() {
         var clicked = false
-        show { SignInScreen(configured = true, busy = false, error = null, contentPadding = padding, onSignIn = { clicked = true }) }
+        show { SignInScreen(busy = false, error = null, insets = insets, onSignIn = { clicked = true }) }
         compose.onNodeWithText("Continue with Google").performClick()
-        assertEquals(true, clicked)
+        assertTrue(clicked)
         save("sign-in")
     }
 
-    @Test
-    fun `sign in screen without Firebase setup`() {
-        show { SignInScreen(configured = false, busy = false, error = null, contentPadding = padding, onSignIn = {}) }
-        compose.onNodeWithText("Continue with Google").assertDoesNotExist()
-        save("sign-in-not-configured")
+    /** The node on the visible page: the pager also lays out the days either side, off screen. */
+    private fun shown(text: String): SemanticsNodeInteraction {
+        val width = compose.onRoot().fetchSemanticsNode().size.width
+        val all = compose.onAllNodesWithText(text)
+        val index = all.fetchSemanticsNodes().indexOfFirst { b -> b.boundsInRoot.let { it.width > 0f && it.left >= 0f && it.left < width } }
+        assertTrue("\"$text\" is not on screen", index >= 0)
+        return all[index]
     }
 
     private fun save(name: String) {

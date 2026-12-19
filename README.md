@@ -1,13 +1,21 @@
 # Ares
 
 A workout tracker for a home routine built on resistance bands. It's a native Android app
-(Kotlin + Jetpack Compose). Workouts are saved to Firebase under your Google account, so they
-survive reinstalls and follow you to a new phone.
+(Kotlin + Jetpack Compose). Until Firebase is set up, workouts are saved on the phone. Once it
+is, they're saved under your Google account, so they survive reinstalls and follow you to a new
+phone; anything already on the phone is uploaded the first time you sign in.
 
 - Monday Push, Tuesday Pull, Wednesday Legs, Thursday and Friday Full Body (all with core work);
-  the weekend is rest days with a 10K-step walk. Every exercise is 3 sets of 12.
-- Tap a set to tick it off (today only; other days are read-only). Swipe sideways to change day.
-- History lists every day you trained. Logging works offline and syncs when you're back online.
+  the weekend is rest days with a 10K-step walk. Exercises are 3 sets of 12, except the plank
+  and mountain climbers, which are 3 holds of 30 seconds.
+- Tap a set to tick it off. It records the planned reps with the band you used last time, then
+  starts a 60-second rest timer (+15 s or Skip). Tapping a timed set starts its countdown
+  instead; tap again or press Done to stop early and keep the time you held.
+- Long-press a set to change its reps, seconds or band. It shows what you did last time.
+- Finishing a day shows a summary with your streak (days in a row you trained).
+- Swipe sideways or tap a day to move around; **Today** jumps back. Past days are read-only
+  until you press **Edit**, so you can fill in a missed set.
+- History lists every day you trained, with reps and bands.
 
 The plan lives in `android/app/src/main/java/com/kartikey/ares/data/WorkoutPlan.kt`.
 

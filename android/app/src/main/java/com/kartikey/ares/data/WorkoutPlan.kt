@@ -1,9 +1,33 @@
 package com.kartikey.ares.data
 
+import java.text.NumberFormat
 import java.time.DayOfWeek
 
-/** One exercise in a day's plan. [prescription] is the line shown under its name. */
-data class Exercise(val name: String, val sets: Int, val prescription: String)
+/** What one set of an exercise asks for. */
+sealed interface Target {
+    data class Reps(val count: Int) : Target
+
+    /** A timed hold or effort; tapping the set starts a countdown. */
+    data class Seconds(val count: Int) : Target
+
+    /** The rest-day walk: a single tick, no details. */
+    data class Steps(val count: Int) : Target
+}
+
+data class Exercise(val name: String, val sets: Int, val target: Target) {
+    /** The line shown under the exercise name, e.g. "3 × 12" or "3 × 30 s". */
+    val prescription: String
+        get() = when (target) {
+            is Target.Reps -> "$sets × ${target.count}"
+            is Target.Seconds -> "$sets × ${target.count} s"
+            is Target.Steps -> "${NumberFormat.getIntegerInstance().format(target.count)} steps"
+        }
+
+    val isTimed: Boolean get() = target is Target.Seconds
+
+    /** Whether sets can record reps or seconds and a band (everything but the walk). */
+    val hasDetails: Boolean get() = target !is Target.Steps
+}
 
 data class DayPlan(val title: String, val exercises: List<Exercise>) {
     val totalSets: Int get() = exercises.sumOf { it.sets }
@@ -16,14 +40,19 @@ data class DayPlan(val title: String, val exercises: List<Exercise>) {
 object WorkoutPlan {
     const val WALK = "Walk 10K Steps"
 
-    private fun threeByTwelve(vararg names: String) = names.map { Exercise(it, 3, "3 × 12") }
+    /** Rest between sets, in seconds. */
+    const val REST_SECONDS = 60
 
-    private val restDay = DayPlan("Rest Day", listOf(Exercise(WALK, 1, "10,000 steps")))
+    private fun reps(vararg names: String) = names.map { Exercise(it, 3, Target.Reps(12)) }
+
+    private fun timed(name: String) = Exercise(name, 3, Target.Seconds(30))
+
+    private val restDay = DayPlan("Rest Day", listOf(Exercise(WALK, 1, Target.Steps(10_000))))
 
     private val days: Map<DayOfWeek, DayPlan> = mapOf(
         DayOfWeek.MONDAY to DayPlan(
             "Push + Core",
-            threeByTwelve(
+            reps(
                 "Resistance Band Chest Press",
                 "Resistance Band Fly",
                 "Push-ups",
@@ -32,12 +61,11 @@ object WorkoutPlan {
                 "Band Triceps Pushdown",
                 "Overhead Band Triceps Extension",
                 "Reverse Crunch",
-                "Plank",
-            ),
+            ) + timed("Plank"),
         ),
         DayOfWeek.TUESDAY to DayPlan(
             "Pull + Core",
-            threeByTwelve(
+            reps(
                 "Resistance Band Lat Pulldown",
                 "Band Row",
                 "Band Straight-Arm Pulldown",
@@ -51,7 +79,7 @@ object WorkoutPlan {
         ),
         DayOfWeek.WEDNESDAY to DayPlan(
             "Legs + Core",
-            threeByTwelve(
+            reps(
                 "Band Squat",
                 "Bulgarian Split Squat",
                 "Band Reverse Lunge",
@@ -59,13 +87,11 @@ object WorkoutPlan {
                 "Band Glute Bridge",
                 "Standing Calf Raise",
                 "Leg Raise",
-                "Plank",
-                "Mountain Climbers",
-            ),
+            ) + timed("Plank") + timed("Mountain Climbers"),
         ),
         DayOfWeek.THURSDAY to DayPlan(
             "Full Body + Core",
-            threeByTwelve(
+            reps(
                 "Band Squat",
                 "Band Chest Press",
                 "Band Lat Pulldown",
@@ -75,12 +101,11 @@ object WorkoutPlan {
                 "Band Triceps Pushdown",
                 "Reverse Crunch",
                 "Russian Twist",
-                "Plank",
-            ),
+            ) + timed("Plank"),
         ),
         DayOfWeek.FRIDAY to DayPlan(
             "Full Body + Core",
-            threeByTwelve(
+            reps(
                 "Bulgarian Split Squat",
                 "Band Chest Press / Push-ups",
                 "Band Row",

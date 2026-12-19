@@ -13,14 +13,15 @@ object LegacyHistory {
     const val STORAGE_KEY = "ares-log-v6"
 
     /**
-     * Turns that JSON into date → exercise → completed set numbers. Also accepts the object
-     * wrapped as `{"ares-log-v6": ...}`, with the inner value as an object or a JSON string.
+     * Turns that JSON into a [WorkoutLog]. The old app recorded no reps or bands, so every
+     * set comes back as a plain [SetEntry]. Also accepts the object wrapped as
+     * `{"ares-log-v6": ...}`, with the inner value as an object or a JSON string.
      *
      * @throws org.json.JSONException if [json] is not a JSON object.
      */
     fun parse(json: String): WorkoutLog {
         val log = unwrap(JSONObject(json.trim()))
-        val result = sortedMapOf<String, MutableMap<String, MutableSet<Int>>>()
+        val result = sortedMapOf<String, MutableMap<String, MutableMap<Int, SetEntry>>>()
         for (key in log.keys()) {
             if ((log.opt(key) as? JSONObject)?.optBoolean("done", false) != true) continue
             val parts = key.split("|")
@@ -30,7 +31,7 @@ object LegacyHistory {
             // Exercise names could contain "|", so rejoin everything between date and set.
             val exercise = parts.subList(1, parts.size - 1).joinToString("|")
             if (set < 1 || exercise.isBlank() || runCatching { LocalDate.parse(date) }.isFailure) continue
-            result.getOrPut(date) { linkedMapOf() }.getOrPut(exercise) { sortedSetOf() }.add(set)
+            result.getOrPut(date) { linkedMapOf() }.getOrPut(exercise) { sortedMapOf() }[set] = SetEntry()
         }
         return result
     }

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,19 +32,38 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kartikey.ares.data.HistoryDay
+import com.kartikey.ares.data.describeSets
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+/** Where workouts are kept, as shown on the account card. */
+sealed interface Account {
+    /** No Firebase in this build yet. */
+    data object ThisPhone : Account
+
+    data class Google(val label: String) : Account
+}
+
+/**
+ * @param insets the system bar insets; the screen adds its own margins.
+ */
 @Composable
 fun HistoryScreen(
     days: List<HistoryDay>?,
     accent: Color,
-    accountLabel: String,
-    contentPadding: PaddingValues,
+    account: Account,
+    insets: PaddingValues,
     onBack: () -> Unit,
     onImport: () -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val direction = LocalLayoutDirection.current
+    val contentPadding = PaddingValues(
+        start = insets.calculateStartPadding(direction) + 13.dp,
+        end = insets.calculateEndPadding(direction) + 13.dp,
+        top = insets.calculateTopPadding() + 20.dp,
+        bottom = insets.calculateBottomPadding() + 35.dp,
+    )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             Row(Modifier.padding(top = 4.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +87,7 @@ fun HistoryScreen(
             days.isEmpty() -> item { EmptyHistory(accent) }
             else -> items(days, key = { it.date.toString() }) { HistoryCard(it, accent) }
         }
-        item { AccountCard(accountLabel, accent, onImport, onSignOut) }
+        item { AccountCard(account, accent, onImport, onSignOut) }
     }
 }
 
@@ -85,7 +107,10 @@ private fun HistoryCard(day: HistoryDay, accent: Color) {
         day.exercises.forEach { item ->
             HorizontalDivider(color = AresColors.Line, thickness = 1.dp)
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(item.exercise, color = AresColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 10.dp))
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(item.exercise, color = AresColors.Text, fontSize = 13.sp)
+                    describeSets(item.entries)?.let { Text(it, color = AresColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
+                }
                 Text(
                     "${item.sets} set${if (item.sets == 1) "" else "s"}",
                     color = accent,
@@ -115,7 +140,7 @@ private fun EmptyHistory(accent: Color) {
 }
 
 @Composable
-private fun AccountCard(accountLabel: String, accent: Color, onImport: () -> Unit, onSignOut: () -> Unit) {
+private fun AccountCard(account: Account, accent: Color, onImport: () -> Unit, onSignOut: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -125,10 +150,24 @@ private fun AccountCard(accountLabel: String, accent: Color, onImport: () -> Uni
             .padding(16.dp),
     ) {
         Text("ACCOUNT", color = AresColors.Muted, fontSize = 12.sp, letterSpacing = 1.sp)
-        Text(accountLabel, color = AresColors.Text, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardButton("Import old history", accent, Modifier.weight(1f), onImport)
-            CardButton("Sign out", AresColors.Text, Modifier.weight(1f), onSignOut)
+        when (account) {
+            Account.ThisPhone -> {
+                Text("Saved on this phone", color = AresColors.Text, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    "Google sign-in arrives once Firebase is set up; everything here moves into your account then.",
+                    color = AresColors.Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                )
+                CardButton("Import old history", accent, Modifier.fillMaxWidth(), onImport)
+            }
+            is Account.Google -> {
+                Text(account.label, color = AresColors.Text, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardButton("Import old history", accent, Modifier.weight(1f), onImport)
+                    CardButton("Sign out", AresColors.Text, Modifier.weight(1f), onSignOut)
+                }
+            }
         }
     }
 }
