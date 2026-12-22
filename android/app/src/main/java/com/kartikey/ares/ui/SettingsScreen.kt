@@ -134,7 +134,7 @@ private fun DataCard(log: WorkoutLog?, plan: WeeklyPlan, account: Account, onBui
                 "${plural(exercises, "exercise")} across ${plural(plannedDays, "day")}. Edit it on the Workout tab.",
         )
         AresButton(
-            if (exercises == 0) "Write your week with Gemini" else "Rewrite it with Gemini",
+            if (exercises == 0) "Write your week with Claude" else "Rewrite it with Claude",
             Modifier.fillMaxWidth().padding(bottom = 16.dp),
             primary = exercises == 0,
             onClick = onBuildPlan,

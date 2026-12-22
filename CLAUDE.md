@@ -60,14 +60,6 @@ version on Vercel.
   (`users/{uid}/days/{yyyy-MM-dd}`), chosen in `AresViewModel`.
 - Tests: Robolectric + Compose UI tests in `app/src/test`.
 - `android/install.cmd` installs the newest Ares APK from Downloads over USB (`-Build` builds first).
-- Plan builder: the app (`data/PlanBuilder.kt`) posts the person's text with their Firebase ID token
-  to `api/plan.ts`, a Vercel function in the `ares-workout-log` project that calls the Gemini API
-  (free tier, `DEFAULT_MODEL`; `GEMINI_MODEL` overrides it). Firebase AI Logic isn't used: it
-  requires App Check, which sideloaded APKs can't pass. The function's settings (`GEMINI_API_KEY`,
-  `FIREBASE_PROJECT_ID`, `ALLOWED_EMAILS`) live only in Vercel; never put them in the repository.
-  After changing `api/` or `tests/`, run `npm test` and `npm run typecheck` in the repository root
-  as well. After pushing, check the Vercel deploy is ready: a broken function deploy also takes
-  down the old web version.
-- "Ask Claude" (`data/ClaudeHandoff.kt`) shares the week to the person's Claude app
+- Plan builder: "Ask Claude" (`data/ClaudeHandoff.kt`) shares the week to the person's Claude app
   (`com.anthropic.claude`) and reads Claude's JSON reply back from the clipboard. Ares must never
   call Claude with the person's Claude subscription; that would break Anthropic's terms.

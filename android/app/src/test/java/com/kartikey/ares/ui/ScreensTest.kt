@@ -320,14 +320,14 @@ class ScreensTest {
         shown("REST DAY").assertExists()
         shown("Nothing planned for Thursday").assertExists()
         save("workout-empty")
-        shown("Write your whole week with Gemini").performClick()
+        shown("Write your whole week with Claude").performClick()
         assertTrue("open plan builder" in actions.calls)
     }
 
     @Test
     fun `the plan builder takes your text, then shows the plan to check`() {
         var state: PlanBuilderState by mutableStateOf(PlanBuilderState.Writing())
-        var built = false
+        var asked = false
         var used = false
         show {
             Column(Modifier.fillMaxSize().background(AresColors.Surface).verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -335,24 +335,21 @@ class ScreensTest {
                     state = state,
                     replacing = true,
                     onTextChange = { state = PlanBuilderState.Writing(it) },
-                    onBuild = { built = true },
                     onEditText = {},
                     onUse = { used = true },
                     onCancel = {},
+                    onAskClaude = { asked = true },
                 )
             }
         }
-        compose.onNodeWithText("Build plan").assertIsNotEnabled()
         compose.onNodeWithText("Ask Claude").assertIsNotEnabled()
         compose.onNodeWithText("Paste Claude's reply").assertExists()
+        compose.onNodeWithText("Build plan").assertDoesNotExist()
+        compose.onNodeWithText("Gemini", substring = true).assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("Mon: push-ups 3x12, plank 3x30s\nWed: squats 4x10")
-        compose.onNodeWithText("Build plan").performClick()
-        assertTrue(built)
+        compose.onNodeWithText("Ask Claude").performClick()
+        assertTrue(asked)
         save("plan-builder-writing")
-        state = PlanBuilderState.Working(state.text)
-        compose.onNodeWithText("Gemini is reading your plan. This can take up to a minute.").assertExists()
-        compose.onNodeWithText("Building…").assertIsNotEnabled()
-        save("plan-builder-working")
 
         state = PlanBuilderState.Review(state.text, SamplePlan.week, listOf("Your walk on Saturday isn't something the app tracks, so I left it out."))
         compose.onNodeWithText("CHECK IT OVER").assertExists()

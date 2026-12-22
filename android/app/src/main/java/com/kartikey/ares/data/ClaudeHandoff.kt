@@ -5,6 +5,9 @@ import org.json.JSONObject
 import java.time.DayOfWeek
 import kotlin.math.roundToInt
 
+/** A plan built from the person's text, for them to check before it replaces their own. */
+data class PlanDraft(val plan: WeeklyPlan, val notes: List<String>)
+
 /**
  * Builds the plan with the person's own Claude app, on their own Claude plan: Ares hands Claude
  * the text with instructions for a fixed JSON reply, and reads that reply back from the
@@ -13,6 +16,9 @@ import kotlin.math.roundToInt
 object ClaudeHandoff {
     /** The Claude Android app. */
     const val CLAUDE_PACKAGE = "com.anthropic.claude"
+
+    /** The longest week description the sheet takes. */
+    const val MAX_TEXT_LENGTH = 8000
 
     private const val MAX_EXERCISES_PER_DAY = 30
     private const val MAX_NAME_LENGTH = 60

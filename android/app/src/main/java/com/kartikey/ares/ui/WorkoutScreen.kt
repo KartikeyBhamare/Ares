@@ -425,7 +425,7 @@ private fun EmptyDay(day: DayOfWeek, onAdd: () -> Unit, onWriteWeek: (() -> Unit
         )
         AresButton("Add exercise", Modifier.padding(top = 18.dp).fillMaxWidth(), primary = true, onClick = onAdd)
         if (onWriteWeek != null) {
-            AresButton("Write your whole week with Gemini", Modifier.padding(top = 8.dp).fillMaxWidth(), onClick = onWriteWeek)
+            AresButton("Write your whole week with Claude", Modifier.padding(top = 8.dp).fillMaxWidth(), onClick = onWriteWeek)
         }
     }
 }

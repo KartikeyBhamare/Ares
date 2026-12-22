@@ -66,9 +66,6 @@ class AuthRepository(private val auth: FirebaseAuth) {
         return true
     }
 
-    /** A fresh Firebase ID token for the signed-in person, proving who they are to the Ares server. */
-    suspend fun idToken(): String? = auth.currentUser?.getIdToken(false)?.await()?.token
-
     suspend fun signOut(context: Context) {
         auth.signOut()
         // Forget the chosen account so the picker shows again next time.

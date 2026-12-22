@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import com.kartikey.ares.PlanBuilderState
 import com.kartikey.ares.data.ClaudeHandoff
 import com.kartikey.ares.data.DayPlan
-import com.kartikey.ares.data.PlanBuilder
 import java.time.DayOfWeek
 
 private const val EXAMPLE = "Mon, push: push-ups 3x12, band chest press 3x10, plank 3x30s\n" +
@@ -44,7 +42,7 @@ private const val EXAMPLE = "Mon, push: push-ups 3x12, band chest press 3x10, pl
     "Or describe it: \"bands only, 3 days a week, 40 minutes\""
 
 /**
- * Builds the whole week from written text with Gemini: write or paste, wait, then check the
+ * Builds the whole week from written text with the Claude app: write, hand it to Claude, then check the
  * result before it replaces the plan.
  *
  * @param replacing whether there's a plan already, which this would replace.
@@ -54,7 +52,6 @@ fun PlanBuilderSheet(
     state: PlanBuilderState,
     replacing: Boolean,
     onTextChange: (String) -> Unit,
-    onBuild: () -> Unit,
     onAskedClaude: () -> Unit,
     onClaudeReply: (reply: String?, quiet: Boolean) -> Boolean,
     onEditText: () -> Unit,
@@ -76,7 +73,7 @@ fun PlanBuilderSheet(
         }
         SheetColumn {
             PlanBuilderContent(
-                state, replacing, onTextChange, onBuild, onEditText, onUse, onCancel = close,
+                state, replacing, onTextChange, onEditText, onUse, onCancel = close,
                 onAskClaude = { if (context.askClaude(state.text.trim())) onAskedClaude() },
                 onPasteClaude = { onClaudeReply(context.clipboardText(), false) },
             )
@@ -117,7 +114,6 @@ internal fun PlanBuilderContent(
     state: PlanBuilderState,
     replacing: Boolean,
     onTextChange: (String) -> Unit,
-    onBuild: () -> Unit,
     onEditText: () -> Unit,
     onUse: () -> Unit,
     onCancel: () -> Unit,
@@ -126,7 +122,7 @@ internal fun PlanBuilderContent(
 ) {
     when (state) {
         is PlanBuilderState.Review -> Review(state, replacing, onEditText, onUse)
-        else -> Write(state, onTextChange, onBuild, onCancel, onAskClaude, onPasteClaude)
+        is PlanBuilderState.Writing -> Write(state, onTextChange, onCancel, onAskClaude, onPasteClaude)
     }
 }
 
@@ -134,17 +130,16 @@ internal fun PlanBuilderContent(
 private fun Write(
     state: PlanBuilderState,
     onTextChange: (String) -> Unit,
-    onBuild: () -> Unit,
     onCancel: () -> Unit,
     onAskClaude: () -> Unit,
     onPasteClaude: () -> Unit,
 ) {
-    val working = state is PlanBuilderState.Working
     val length = state.text.length
-    Eyebrow("BUILD WITH AI")
+    val asked = (state as? PlanBuilderState.Writing)?.askedClaude == true
+    Eyebrow("BUILD WITH CLAUDE")
     Text("WRITE YOUR WEEK", style = AresType.Headline.copy(fontSize = 28.sp), color = AresColors.Text, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
     Text(
-        "Paste the routine you already follow, or describe what you want. Gemini (free) or your own Claude app turns it into each day's exercises, sets and reps.",
+        "Paste the routine you already follow, or describe what you want. Your Claude app turns it into each day's exercises, sets and reps.",
         style = AresType.Body,
         color = AresColors.Muted,
         modifier = Modifier.padding(bottom = 16.dp),
@@ -156,49 +151,22 @@ private fun Write(
         placeholder = EXAMPLE,
         error = (state as? PlanBuilderState.Writing)?.error,
         multiline = true,
-        enabled = !working,
-        supporting = if (length > PlanBuilder.MAX_TEXT_LENGTH * 3 / 4) "$length / ${PlanBuilder.MAX_TEXT_LENGTH}" else null,
+        supporting = if (length > ClaudeHandoff.MAX_TEXT_LENGTH * 3 / 4) "$length / ${ClaudeHandoff.MAX_TEXT_LENGTH}" else null,
     )
-    if (working) {
-        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(color = AresColors.Volt, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
-            Text(
-                "Gemini is reading your plan. This can take up to a minute.",
-                style = AresType.Small,
-                color = AresColors.Muted,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-        }
-    }
     Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AresButton("Cancel", Modifier.weight(1f), onClick = onCancel)
-        AresButton(
-            if (working) "Building…" else "Build plan",
-            Modifier.weight(1f),
-            primary = true,
-            enabled = !working && state.text.isNotBlank(),
-            onClick = onBuild,
-        )
+        AresButton("Ask Claude", Modifier.weight(1f), primary = true, enabled = state.text.isNotBlank(), onClick = onAskClaude)
     }
+    AresButton("Paste Claude's reply", Modifier.padding(top = 8.dp).fillMaxWidth(), onClick = onPasteClaude)
     Text(
-        "OR USE YOUR CLAUDE APP",
-        style = AresType.Label,
-        color = AresColors.Faint,
-        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AresButton("Ask Claude", Modifier.weight(1f), enabled = !working && state.text.isNotBlank(), onClick = onAskClaude)
-        AresButton("Paste Claude's reply", Modifier.weight(1f), enabled = !working, onClick = onPasteClaude)
-    }
-    Text(
-        if ((state as? PlanBuilderState.Writing)?.askedClaude == true) {
-            "In Claude, send the message, then tap Copy under its reply and come back. Ares picks the plan up from there."
+        if (asked) {
+            "In Claude, send the message. Then tap Copy under Claude's reply and come back: Ares picks the plan up from there."
         } else {
-            "Uses your own Claude plan: Ares hands your week to the Claude app, and you copy its reply back."
+            "Ask Claude opens your Claude app with your week. After Claude answers, copy its reply and come back to Ares."
         },
         style = AresType.Small,
         color = AresColors.Muted,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(top = 10.dp),
     )
 }
 

@@ -17,9 +17,6 @@ import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.FirestoreWorkoutStore
 import com.kartikey.ares.data.ClaudeHandoff
 import com.kartikey.ares.data.LocalWorkoutStore
-import com.kartikey.ares.data.PlanBuilder
-import com.kartikey.ares.data.PlanBuilderException
-import com.kartikey.ares.data.ServerPlanBuilder
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.SignInException
 import com.kartikey.ares.data.Target
@@ -92,7 +89,7 @@ sealed interface ActiveTimer {
     ) : ActiveTimer
 }
 
-/** The "build my plan with Gemini" sheet. */
+/** The "build my plan with Claude" sheet. */
 sealed interface PlanBuilderState {
     val text: String
 
@@ -102,10 +99,7 @@ sealed interface PlanBuilderState {
      */
     data class Writing(override val text: String = "", val error: String? = null, val askedClaude: Boolean = false) : PlanBuilderState
 
-    /** Waiting for Gemini on the server. */
-    data class Working(override val text: String) : PlanBuilderState
-
-    /** The built plan, from Gemini or Claude, to check before it replaces the current one. */
+    /** Claude's plan, to check before it replaces the current one. */
     data class Review(override val text: String, val plan: WeeklyPlan, val notes: List<String>) : PlanBuilderState
 }
 
@@ -166,7 +160,6 @@ class AresViewModel(
     app: Application,
     private val clock: Clock,
     private val io: CoroutineDispatcher,
-    planBuilder: PlanBuilder? = null,
 ) : AndroidViewModel(app), WorkoutActions {
 
     constructor(app: Application) : this(app, Clock.systemDefaultZone(), Dispatchers.IO)
@@ -175,8 +168,6 @@ class AresViewModel(
     private val auth = if (firebaseReady) AuthRepository(FirebaseAuth.getInstance()) else null
     private val prefs = app.getSharedPreferences("ares", Context.MODE_PRIVATE)
     private val haptics = Haptics(app)
-    private val planBuilder: PlanBuilder = planBuilder ?: ServerPlanBuilder(idToken = { auth?.idToken() })
-    private var planBuilderJob: Job? = null
 
     private val localStore by lazy {
         LocalWorkoutStore(File(app.filesDir, "workouts.json"), viewModelScope, io.limitedParallelism(1))
@@ -460,9 +451,15 @@ class AresViewModel(
 
     override fun openPlanBuilder() = _ui.update { it.copy(planBuilder = it.planBuilder ?: PlanBuilderState.Writing()) }
 
-    fun updatePlanText(text: String) = _ui.update { state ->
-        val builder = state.planBuilder as? PlanBuilderState.Writing ?: return@update state
-        state.copy(planBuilder = builder.copy(text = text.take(PlanBuilder.MAX_TEXT_LENGTH), error = null))
+    fun updatePlanText(text: String) {
+        val builder = _ui.value.planBuilder as? PlanBuilderState.Writing ?: return
+        // Claude's reply pasted into the box instead of the week: take it as the plan.
+        val draft = ClaudeHandoff.readAnswer(text)
+        if (draft != null && !draft.plan.isEmpty) {
+            _ui.update { it.copy(planBuilder = PlanBuilderState.Review(builder.text, draft.plan, draft.notes)) }
+            return
+        }
+        _ui.update { it.copy(planBuilder = builder.copy(text = text.take(ClaudeHandoff.MAX_TEXT_LENGTH), error = null)) }
     }
 
     /** The text went to the Claude app; its reply will come back through [useClaudeReply]. */
@@ -487,27 +484,6 @@ class AresViewModel(
         return next is PlanBuilderState.Review
     }
 
-    /** Sends the text to Gemini; the sheet shows the result for review. */
-    fun buildPlan() {
-        val text = (_ui.value.planBuilder as? PlanBuilderState.Writing)?.text?.trim().orEmpty()
-        if (text.isEmpty()) return
-        _ui.update { it.copy(planBuilder = PlanBuilderState.Working(text)) }
-        planBuilderJob?.cancel()
-        planBuilderJob = viewModelScope.launch {
-            val next = try {
-                val draft = planBuilder.build(text)
-                if (draft.plan.isEmpty) {
-                    PlanBuilderState.Writing(text, draft.notes.firstOrNull() ?: "Gemini didn't find any exercises in that. Add more detail and try again.")
-                } else {
-                    PlanBuilderState.Review(text, draft.plan, draft.notes)
-                }
-            } catch (e: PlanBuilderException) {
-                PlanBuilderState.Writing(text, e.message)
-            }
-            _ui.update { if (it.planBuilder is PlanBuilderState.Working) it.copy(planBuilder = next) else it }
-        }
-    }
-
     /** Back from the review to the text, to change it and try again. */
     fun editPlanText() = _ui.update { state ->
         val builder = state.planBuilder as? PlanBuilderState.Review ?: return@update state
@@ -524,7 +500,6 @@ class AresViewModel(
     }
 
     fun closePlanBuilder() {
-        planBuilderJob?.cancel()
         _ui.update { it.copy(planBuilder = null) }
     }
 
