@@ -60,6 +60,7 @@ fun SettingsScreen(
     plan: WeeklyPlan,
     account: Account,
     insets: PaddingValues,
+    onBuildPlan: () -> Unit,
     onDeleteHistory: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -78,7 +79,7 @@ fun SettingsScreen(
         Text("YOUR ARES", style = AresType.Label, color = AresColors.Muted, modifier = Modifier.padding(start = 2.dp))
         Text("SETTINGS", style = AresType.Headline.copy(fontSize = 38.sp), color = AresColors.Text, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
         AccountCard(account, onSignOut)
-        DataCard(log, plan, account, onDeleteHistory)
+        DataCard(log, plan, account, onBuildPlan, onDeleteHistory)
         AboutCard()
     }
 }
@@ -119,7 +120,7 @@ private fun AccountCard(account: Account, onSignOut: () -> Unit) {
 }
 
 @Composable
-private fun DataCard(log: WorkoutLog?, plan: WeeklyPlan, account: Account, onDeleteHistory: () -> Unit) {
+private fun DataCard(log: WorkoutLog?, plan: WeeklyPlan, account: Account, onBuildPlan: () -> Unit, onDeleteHistory: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     val workouts = log?.activeDays() ?: 0
     val sets = log?.setCount() ?: 0
@@ -131,6 +132,12 @@ private fun DataCard(log: WorkoutLog?, plan: WeeklyPlan, account: Account, onDel
             title = "Weekly plan",
             detail = if (exercises == 0) "Nothing planned yet. Add exercises on the Workout tab." else
                 "${plural(exercises, "exercise")} across ${plural(plannedDays, "day")}. Edit it on the Workout tab.",
+        )
+        AresButton(
+            if (exercises == 0) "Write your week with Claude" else "Rewrite it with Claude",
+            Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            primary = exercises == 0,
+            onClick = onBuildPlan,
         )
         HorizontalDivider(color = AresColors.Line, thickness = 1.dp)
         InfoRow(

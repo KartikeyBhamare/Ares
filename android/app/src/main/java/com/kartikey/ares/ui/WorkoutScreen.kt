@@ -161,6 +161,7 @@ fun WorkoutScreen(state: UiState, log: WorkoutLog, plan: WeeklyPlan, insets: Pad
                 DayPage(
                     date = date,
                     plan = plan.forDay(date.dayOfWeek),
+                    weekIsEmpty = plan.isEmpty,
                     state = state,
                     log = log,
                     padding = PaddingValues(start = start, end = end, top = 6.dp, bottom = bottomInset + if (timing) 128.dp else 24.dp),
@@ -354,6 +355,8 @@ private fun StatusDot(status: DayStatus) {
 private fun DayPage(
     date: LocalDate,
     plan: DayPlan,
+    /** Nothing planned on any day yet: offer to write the whole week at once. */
+    weekIsEmpty: Boolean,
     state: UiState,
     log: WorkoutLog,
     padding: PaddingValues,
@@ -370,7 +373,13 @@ private fun DayPage(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item { Hero(date, state.today, plan, log.completedSets(date, plan), onRenameDay) }
         if (plan.isRest) {
-            item { EmptyDay(date.dayOfWeek) { onEditExercise(null) } }
+            item {
+                EmptyDay(
+                    date.dayOfWeek,
+                    onAdd = { onEditExercise(null) },
+                    onWriteWeek = if (weekIsEmpty) actions::openPlanBuilder else null,
+                )
+            }
             return@LazyColumn
         }
         item { DayNotice(date, state, actions) }
@@ -394,7 +403,7 @@ private fun DayPage(
 
 /** A day with nothing planned: say so, and offer to build it. */
 @Composable
-private fun EmptyDay(day: DayOfWeek, onAdd: () -> Unit) {
+private fun EmptyDay(day: DayOfWeek, onAdd: () -> Unit, onWriteWeek: (() -> Unit)?) {
     Column(
         Modifier.fillMaxWidth().padding(top = 12.dp).card().padding(horizontal = 20.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,6 +424,9 @@ private fun EmptyDay(day: DayOfWeek, onAdd: () -> Unit) {
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         AresButton("Add exercise", Modifier.padding(top = 18.dp).fillMaxWidth(), primary = true, onClick = onAdd)
+        if (onWriteWeek != null) {
+            AresButton("Write your whole week with Claude", Modifier.padding(top = 8.dp).fillMaxWidth(), onClick = onWriteWeek)
+        }
     }
 }
 
@@ -630,7 +642,7 @@ private fun NumberBadge(number: Int, complete: Boolean) {
 private const val SETS_PER_ROW = 5
 
 /** "3 × 12 reps", "3 × 30 s". */
-private fun Exercise.goal(): String = when (val t = target) {
+internal fun Exercise.goal(): String = when (val t = target) {
     is Target.Reps -> "$sets × ${t.count} reps"
     is Target.Seconds -> "$sets × ${t.count} s"
 }

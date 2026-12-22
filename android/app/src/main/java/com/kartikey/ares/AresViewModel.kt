@@ -16,6 +16,9 @@ import com.kartikey.ares.data.DayStatus
 import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.FirestoreWorkoutStore
 import com.kartikey.ares.data.LocalWorkoutStore
+import com.kartikey.ares.data.PlanBuilder
+import com.kartikey.ares.data.PlanBuilderException
+import com.kartikey.ares.data.ServerPlanBuilder
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.SignInException
 import com.kartikey.ares.data.Target
@@ -88,6 +91,20 @@ sealed interface ActiveTimer {
     ) : ActiveTimer
 }
 
+/** The "build my plan with Claude" sheet. */
+sealed interface PlanBuilderState {
+    val text: String
+
+    /** Writing or pasting the plan; [error] says why the last try failed. */
+    data class Writing(override val text: String = "", val error: String? = null) : PlanBuilderState
+
+    /** Waiting for Claude. */
+    data class Working(override val text: String) : PlanBuilderState
+
+    /** Claude's plan, to check before it replaces the current one. */
+    data class Review(override val text: String, val plan: WeeklyPlan, val notes: List<String>) : PlanBuilderState
+}
+
 /** Shown once the last set of the day is ticked. */
 data class Celebration(val title: String, val sets: Int, val streak: Int)
 
@@ -101,6 +118,8 @@ data class UiState(
     val celebration: Celebration? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
+    /** The plan builder sheet; null while it's closed. */
+    val planBuilder: PlanBuilderState? = null,
 ) {
     val weekDates: List<LocalDate> get() = Week.datesOf(selectedDate)
 
@@ -133,6 +152,9 @@ interface WorkoutActions {
     fun saveExercise(day: DayOfWeek, index: Int?, exercise: Exercise) {}
     fun deleteExercise(day: DayOfWeek, index: Int) {}
     fun renameDay(day: DayOfWeek, title: String) {}
+
+    /** Opens the sheet that builds the whole week from written text. */
+    fun openPlanBuilder() {}
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -140,6 +162,7 @@ class AresViewModel(
     app: Application,
     private val clock: Clock,
     private val io: CoroutineDispatcher,
+    planBuilder: PlanBuilder? = null,
 ) : AndroidViewModel(app), WorkoutActions {
 
     constructor(app: Application) : this(app, Clock.systemDefaultZone(), Dispatchers.IO)
@@ -148,6 +171,8 @@ class AresViewModel(
     private val auth = if (firebaseReady) AuthRepository(FirebaseAuth.getInstance()) else null
     private val prefs = app.getSharedPreferences("ares", Context.MODE_PRIVATE)
     private val haptics = Haptics(app)
+    private val planBuilder: PlanBuilder = planBuilder ?: ServerPlanBuilder(idToken = { auth?.idToken() })
+    private var planBuilderJob: Job? = null
 
     private val localStore by lazy {
         LocalWorkoutStore(File(app.filesDir, "workouts.json"), viewModelScope, io.limitedParallelism(1))
@@ -425,6 +450,56 @@ class AresViewModel(
             auth?.signOut(getApplication())
             _ui.update { it.copy(screen = Screen.Workout) }
         }
+    }
+
+    // Building the plan from text
+
+    override fun openPlanBuilder() = _ui.update { it.copy(planBuilder = it.planBuilder ?: PlanBuilderState.Writing()) }
+
+    fun updatePlanText(text: String) = _ui.update { state ->
+        val builder = state.planBuilder as? PlanBuilderState.Writing ?: return@update state
+        state.copy(planBuilder = builder.copy(text = text.take(PlanBuilder.MAX_TEXT_LENGTH), error = null))
+    }
+
+    /** Sends the text to Claude; the sheet shows the result for review. */
+    fun buildPlan() {
+        val text = (_ui.value.planBuilder as? PlanBuilderState.Writing)?.text?.trim().orEmpty()
+        if (text.isEmpty()) return
+        _ui.update { it.copy(planBuilder = PlanBuilderState.Working(text)) }
+        planBuilderJob?.cancel()
+        planBuilderJob = viewModelScope.launch {
+            val next = try {
+                val draft = planBuilder.build(text)
+                if (draft.plan.isEmpty) {
+                    PlanBuilderState.Writing(text, draft.notes.firstOrNull() ?: "Claude didn't find any exercises in that. Add more detail and try again.")
+                } else {
+                    PlanBuilderState.Review(text, draft.plan, draft.notes)
+                }
+            } catch (e: PlanBuilderException) {
+                PlanBuilderState.Writing(text, e.message)
+            }
+            _ui.update { if (it.planBuilder is PlanBuilderState.Working) it.copy(planBuilder = next) else it }
+        }
+    }
+
+    /** Back from the review to the text, to change it and try again. */
+    fun editPlanText() = _ui.update { state ->
+        val builder = state.planBuilder as? PlanBuilderState.Review ?: return@update state
+        state.copy(planBuilder = PlanBuilderState.Writing(builder.text))
+    }
+
+    /** Replaces the weekly plan with the one under review. Logged workouts aren't touched. */
+    fun useBuiltPlan() {
+        val builder = _ui.value.planBuilder as? PlanBuilderState.Review ?: return
+        val target = store ?: return
+        target.savePlan(builder.plan)
+        _ui.update { it.copy(planBuilder = null, screen = Screen.Workout, selectedDate = it.today, editingDate = null) }
+        messageChannel.trySend("Your new plan is in. Tap the pencils to fine-tune it.")
+    }
+
+    fun closePlanBuilder() {
+        planBuilderJob?.cancel()
+        _ui.update { it.copy(planBuilder = null) }
     }
 
     // History

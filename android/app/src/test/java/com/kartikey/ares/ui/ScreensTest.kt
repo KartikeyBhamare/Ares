@@ -67,6 +67,12 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import com.kartikey.ares.PlanBuilderState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 /**
  * Renders each screen on a phone-sized display, checks the basics work, and saves a
@@ -107,6 +113,7 @@ class ScreensTest {
         override fun addRestTime() { calls += "+15" }
         override fun dismissCelebration() { calls += "dismiss" }
         override fun saveExercise(day: DayOfWeek, index: Int?, exercise: Exercise) { calls += "save $day $index ${exercise.name}" }
+        override fun openPlanBuilder() { calls += "open plan builder" }
     }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent {
@@ -257,6 +264,7 @@ class ScreensTest {
                     plan = SamplePlan.week,
                     account = Account.Google("Alex · alex@example.com"),
                     insets = PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp),
+                    onBuildPlan = {},
                     onDeleteHistory = { deleted = true },
                     onSignOut = { signedOut = true },
                 )
@@ -281,7 +289,7 @@ class ScreensTest {
     @Test
     fun `settings on a phone with nothing saved`() {
         show {
-            SettingsScreen(log = emptyMap(), plan = WeeklyPlan(), account = Account.ThisPhone, insets = insets, onDeleteHistory = {}, onSignOut = {})
+            SettingsScreen(log = emptyMap(), plan = WeeklyPlan(), account = Account.ThisPhone, insets = insets, onBuildPlan = {}, onDeleteHistory = {}, onSignOut = {})
         }
         compose.onNodeWithText("Saved on this phone").assertExists()
         compose.onNodeWithText("Nothing logged yet.").assertExists()
@@ -312,6 +320,43 @@ class ScreensTest {
         shown("REST DAY").assertExists()
         shown("Nothing planned for Thursday").assertExists()
         save("workout-empty")
+        shown("Write your whole week with Claude").performClick()
+        assertTrue("open plan builder" in actions.calls)
+    }
+
+    @Test
+    fun `the plan builder takes your text, then shows the plan to check`() {
+        var state: PlanBuilderState by mutableStateOf(PlanBuilderState.Writing())
+        var built = false
+        var used = false
+        show {
+            Column(Modifier.fillMaxSize().background(AresColors.Surface).verticalScroll(rememberScrollState()).padding(20.dp)) {
+                PlanBuilderContent(
+                    state = state,
+                    replacing = true,
+                    onTextChange = { state = PlanBuilderState.Writing(it) },
+                    onBuild = { built = true },
+                    onEditText = {},
+                    onUse = { used = true },
+                    onCancel = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Build plan").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("Mon: push-ups 3x12, plank 3x30s\nWed: squats 4x10")
+        compose.onNodeWithText("Build plan").performClick()
+        assertTrue(built)
+        state = PlanBuilderState.Working(state.text)
+        compose.onNodeWithText("Claude is reading your plan. This can take up to a minute.").assertExists()
+        compose.onNodeWithText("Building…").assertIsNotEnabled()
+        save("plan-builder-working")
+
+        state = PlanBuilderState.Review(state.text, SamplePlan.week, listOf("Your walk on Saturday isn't something the app tracks, so I left it out."))
+        compose.onNodeWithText("CHECK IT OVER").assertExists()
+        compose.onNodeWithText("This replaces your current weekly plan. Your logged workouts stay.").assertExists()
+        save("plan-builder-review")
+        compose.onNodeWithText("Use this plan").performScrollTo().performClick()
+        assertTrue(used)
     }
 
     @Test

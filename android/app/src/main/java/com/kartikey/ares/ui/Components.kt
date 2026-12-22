@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -109,6 +110,7 @@ fun AresButton(
 ) {
     Box(
         modifier
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(16.dp))
             .background(if (primary) AresColors.Volt else color)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)

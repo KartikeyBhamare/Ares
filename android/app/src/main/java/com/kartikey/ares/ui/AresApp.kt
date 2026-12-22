@@ -115,6 +115,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                                         Account.ThisPhone
                                     },
                                     insets = insets(TabBarHeight),
+                                    onBuildPlan = vm::openPlanBuilder,
                                     onDeleteHistory = vm::deleteHistory,
                                     onSignOut = vm::signOut,
                                 )
@@ -136,6 +137,17 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                 Modifier.align(Alignment.BottomCenter).padding(bottom = systemBottom + if (signedIn) TabBarHeight + 8.dp else 8.dp),
             )
             CelebrationOverlay(state.celebration, vm::dismissCelebration)
+            state.planBuilder?.let { builder ->
+                PlanBuilderSheet(
+                    state = builder,
+                    replacing = plan?.isEmpty == false,
+                    onTextChange = vm::updatePlanText,
+                    onBuild = vm::buildPlan,
+                    onEditText = vm::editPlanText,
+                    onUse = vm::useBuiltPlan,
+                    onClose = vm::closePlanBuilder,
+                )
+            }
         }
     }
 }

@@ -9,6 +9,10 @@ phone; anything already on the phone is uploaded the first time you sign in.
   reps or a time (for holds like a plank). Each weekday's plan repeats every week. The pencil
   on an exercise edits or removes it; the pencil by the day's title names the day ("Push day").
   A day with nothing on it is a rest day. New installs start with an empty plan.
+- Or write the whole week at once: paste the routine you follow ("Mon: push-ups 3x12, plank
+  3x30s ...") or describe what you want ("bands only, 3 days a week"), and Claude turns it into
+  the plan. You check it day by day before it replaces yours. Open it from an empty Workout tab
+  or from **Settings > Your data**. It needs Google sign-in and the server set up (below).
 - Tap a set to tick it off. It records the planned reps with the band you used last time, then
   starts a 60-second rest timer (+15 s or Skip). Tapping a timed set starts its countdown
   instead; tap again or press Done to stop early and keep the time you held.
@@ -34,6 +38,8 @@ person's plan is saved with their workouts: in `plan.json` on the phone, or at
 |---|---|
 | `android/` | The Android app (`./gradlew assembleRelease` builds it) |
 | `firestore.rules` | Firestore security rules: each person can only reach their own data |
+| `api/plan.ts` | Server function on Vercel that builds a plan from text with Claude |
+| `tests/`, `package.json` | Tests and packages for that function (`npm test`, `npm run typecheck`) |
 | `.github/workflows/android.yml` | Builds and tests the app, then uploads the APK |
 | `index.html`, `manifest.json`, `sw.js`, `icon.svg` | The old web version, no longer used |
 
@@ -88,6 +94,28 @@ In this repository on GitHub: **Settings → Secrets and variables → Actions �
 Every push to `main` builds the app. To build by hand: **Actions → Build Ares Android → Run
 workflow**. When it finishes, download **Ares-apk** from the run's page, unzip it, and open
 `app-release.apk` on your phone.
+
+## Plan builder (Claude)
+
+The app sends the person's text to `api/plan.ts`, which runs on Vercel (the `ares-workout-log`
+project, redeployed on every push to `main`) at `https://ares-workout-log.vercel.app/api/plan`.
+The function checks the request carries a Firebase sign-in from the app's project, sends the text
+to Claude (`claude-opus-5-6`, low effort, with a fixed JSON output format), and returns the plan
+in the app's format. The app checks every value again before showing it. The Claude key stays on
+the server; it is never in the app or this repository.
+
+Set these in Vercel: **ares-workout-log > Settings > Environment Variables**, then redeploy.
+
+| Name | Value |
+|---|---|
+| `ANTHROPIC_API_KEY` | A Claude API key from the Claude Console: https://platform.claude.com/settings/keys |
+| `FIREBASE_PROJECT_ID` | The Firebase project ID (Firebase console > Project settings > General) |
+| `ALLOWED_EMAILS` | Optional but recommended: the Google accounts allowed to use it, comma-separated |
+
+Each plan costs a few cents of Claude usage. Setting a monthly spend limit in the Claude Console
+is a good idea. Without `ALLOWED_EMAILS`, anyone who can sign in to the app can use it.
+
+To work on the function: `npm install`, then `npm test` and `npm run typecheck`.
 
 ## Installing over USB (Windows)
 

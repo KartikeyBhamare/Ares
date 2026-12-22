@@ -182,7 +182,7 @@ internal fun DayNameEditor(day: DayOfWeek, current: String, onSave: (String) -> 
 }
 
 @Composable
-private fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -195,19 +195,36 @@ private fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun AresTextField(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String, error: String? = null) {
+internal fun AresTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    error: String? = null,
+    /** More than one line: for longer text, typed in sentences. */
+    multiline: Boolean = false,
+    enabled: Boolean = true,
+    supporting: String? = null,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
         label = { Text(label) },
         placeholder = { Text(placeholder, color = AresColors.Faint) },
-        singleLine = true,
+        singleLine = !multiline,
+        minLines = if (multiline) 7 else 1,
+        maxLines = if (multiline) 14 else 1,
         isError = error != null,
-        supportingText = error?.let { { Text(it) } },
-        textStyle = AresType.Title,
+        supportingText = (error ?: supporting)?.let { { Text(it) } },
+        textStyle = if (multiline) AresType.Body.copy(fontSize = 15.sp) else AresType.Title,
         shape = RoundedCornerShape(16.dp),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+        keyboardOptions = if (multiline) {
+            KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+        } else {
+            KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done)
+        },
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = AresColors.Text,
             unfocusedTextColor = AresColors.Text,
@@ -218,6 +235,12 @@ private fun AresTextField(value: String, onValueChange: (String) -> Unit, label:
             focusedLabelColor = AresColors.Volt,
             unfocusedLabelColor = AresColors.Muted,
             cursorColor = AresColors.Volt,
+            disabledTextColor = AresColors.Muted,
+            disabledContainerColor = AresColors.Surface2,
+            disabledBorderColor = Color.Transparent,
+            disabledLabelColor = AresColors.Faint,
+            focusedSupportingTextColor = AresColors.Muted,
+            unfocusedSupportingTextColor = AresColors.Muted,
             errorBorderColor = AresColors.Error,
             errorContainerColor = AresColors.Surface2,
             errorTextColor = AresColors.Text,
