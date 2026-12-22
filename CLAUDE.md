@@ -68,3 +68,6 @@ version on Vercel.
   After changing `api/` or `tests/`, run `npm test` and `npm run typecheck` in the repository root
   as well. After pushing, check the Vercel deploy is ready: a broken function deploy also takes
   down the old web version.
+- "Ask Claude" (`data/ClaudeHandoff.kt`) shares the week to the person's Claude app
+  (`com.anthropic.claude`) and reads Claude's JSON reply back from the clipboard. Ares must never
+  call Claude with the person's Claude subscription; that would break Anthropic's terms.
