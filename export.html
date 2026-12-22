@@ -38,18 +38,45 @@ ol{color:var(--muted);padding-left:20px;margin:0}
   <section class="card">
     <ol>
       <li>Save the file to your phone (Downloads or Drive).</li>
-      <li>In the Ares app, sign in, then open History.</li>
+      <li>In the Ares app, open the <b>Progress</b> tab and scroll down to Account.</li>
       <li>Tap <b>Import old history</b> and pick the file.</li>
     </ol>
   </section>
 </main>
 <script>
-// The old app kept everything in localStorage under this key:
-// {"2026-12-15|Band Row|1": {"done": true}, ...}
+// The new app imports the newest web version's format, kept in localStorage as
+// "ares-log-v6": {"2026-12-15|Band Row|1": {"done": true}, ...}
 const KEY = "ares-log-v6";
-const raw = localStorage.getItem(KEY) || "{}";
-let log = {};
-try { log = JSON.parse(raw) || {}; } catch (e) { log = {}; }
+// An older web version kept "workoutlog.v2": one entry per day, for example
+// {"2026-11-23": {"_v": 6, "w": [true], "core-abs": [true]}}, where "w" is the daily walk
+// and each other key is an exercise with one true/false per set. Days from an even older
+// plan kept only how much was done: {"_v": 1, "_p": 0.8}. Both are converted here.
+const OLD_KEY = "workoutlog.v2";
+const OLD_NAMES = { w: "Walk 10K Steps", "core-abs": "Core & Abs" };
+const EARLIER_PLAN = "Workout (earlier plan)";
+
+function read(key) {
+  try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v && typeof v === "object" ? v : {}; }
+  catch (e) { return {}; }
+}
+function nameOf(slug) {
+  return OLD_NAMES[slug] || slug.split("-").filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
+}
+
+const log = read(KEY);
+const old = read(OLD_KEY);
+for (const date of Object.keys(old)) {
+  const day = old[date];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !day || typeof day !== "object") continue;
+  if (day._v === 1) {
+    if ((day._p || 0) > 0) log[date + "|" + EARLIER_PLAN + "|1"] = { done: true };
+    continue;
+  }
+  for (const slug of Object.keys(day)) {
+    if (slug.startsWith("_") || !Array.isArray(day[slug])) continue;
+    day[slug].forEach((done, i) => { if (done) log[date + "|" + nameOf(slug) + "|" + (i + 1)] = { done: true }; });
+  }
+}
 
 const done = Object.keys(log).filter(k => log[k] && log[k].done);
 const days = new Set(done.map(k => k.split("|")[0]));

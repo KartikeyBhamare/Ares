@@ -112,6 +112,9 @@ The web version kept workouts only in the browser it ran in.
 
 Importing adds to what's already saved and never removes anything, so importing twice is safe.
 
+The export page also reads the older web version's history (`workoutlog.v2`, with the daily walk
+and core work), so it has to be opened on the site that version ran on.
+
 If the new app is installed as an update over an old Android build of Ares signed with the same
 key, it finds that build's history and imports it automatically after you sign in.
 
