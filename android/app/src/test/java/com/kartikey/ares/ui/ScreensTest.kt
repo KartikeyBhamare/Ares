@@ -343,9 +343,12 @@ class ScreensTest {
             }
         }
         compose.onNodeWithText("Build plan").assertIsNotEnabled()
+        compose.onNodeWithText("Ask Claude").assertIsNotEnabled()
+        compose.onNodeWithText("Paste Claude's reply").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("Mon: push-ups 3x12, plank 3x30s\nWed: squats 4x10")
         compose.onNodeWithText("Build plan").performClick()
         assertTrue(built)
+        save("plan-builder-writing")
         state = PlanBuilderState.Working(state.text)
         compose.onNodeWithText("Gemini is reading your plan. This can take up to a minute.").assertExists()
         compose.onNodeWithText("Building…").assertIsNotEnabled()

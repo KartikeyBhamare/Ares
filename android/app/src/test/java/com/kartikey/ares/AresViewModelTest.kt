@@ -286,6 +286,33 @@ class AresViewModelTest {
     }
 
     @Test
+    fun `Claude's reply from the clipboard becomes the plan to check`() {
+        val vm = viewModel(builder = FakeBuilder())
+        vm.openPlanBuilder()
+        vm.updatePlanText("Mon: push-ups 3x12")
+        vm.askedClaude()
+        assertEquals(PlanBuilderState.Writing("Mon: push-ups 3x12", askedClaude = true), vm.ui.value.planBuilder)
+
+        // Coming back with something else on the clipboard changes nothing.
+        assertFalse(vm.useClaudeReply("a link", quiet = true))
+        assertEquals(PlanBuilderState.Writing("Mon: push-ups 3x12", askedClaude = true), vm.ui.value.planBuilder)
+        // Pasting it on purpose says why it didn't work.
+        assertFalse(vm.useClaudeReply("a link"))
+        assertNotNull((vm.ui.value.planBuilder as PlanBuilderState.Writing).error)
+
+        val reply = """```json
+            {"monday": {"title": "Push", "exercises": [{"name": "Push-ups", "sets": 3, "measure": "reps", "amount": 12}]}, "notes": []}
+            ```"""
+        assertTrue(vm.useClaudeReply(reply, quiet = true))
+        val review = vm.ui.value.planBuilder as PlanBuilderState.Review
+        assertEquals("Mon: push-ups 3x12", review.text)
+        assertEquals(DayPlan("Push", listOf(Exercise("Push-ups", 3, Target.Reps(12)))), review.plan.forDay(DayOfWeek.MONDAY))
+        vm.useBuiltPlan()
+        idle()
+        assertEquals(review.plan, vm.plan.value)
+    }
+
+    @Test
     fun `deleting history keeps the plan`() {
         val vm = viewModel()
         vm.tapSet(thursday, exercise(thursday, "Band Squat"), 1)

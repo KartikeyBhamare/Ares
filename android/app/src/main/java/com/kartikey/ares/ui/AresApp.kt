@@ -143,6 +143,8 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                     replacing = plan?.isEmpty == false,
                     onTextChange = vm::updatePlanText,
                     onBuild = vm::buildPlan,
+                    onAskedClaude = vm::askedClaude,
+                    onClaudeReply = vm::useClaudeReply,
                     onEditText = vm::editPlanText,
                     onUse = vm::useBuiltPlan,
                     onClose = vm::closePlanBuilder,

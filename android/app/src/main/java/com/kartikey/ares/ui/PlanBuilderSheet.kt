@@ -1,5 +1,11 @@
 package com.kartikey.ares.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +19,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kartikey.ares.PlanBuilderState
+import com.kartikey.ares.data.ClaudeHandoff
 import com.kartikey.ares.data.DayPlan
 import com.kartikey.ares.data.PlanBuilder
 import java.time.DayOfWeek
@@ -41,14 +55,61 @@ fun PlanBuilderSheet(
     replacing: Boolean,
     onTextChange: (String) -> Unit,
     onBuild: () -> Unit,
+    onAskedClaude: () -> Unit,
+    onClaudeReply: (reply: String?, quiet: Boolean) -> Boolean,
     onEditText: () -> Unit,
     onUse: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
     AresSheet(onDismiss = onClose) { close ->
-        SheetColumn { PlanBuilderContent(state, replacing, onTextChange, onBuild, onEditText, onUse, onCancel = close) }
+        // Back from the Claude app: read its reply off the clipboard as soon as Ares has focus again.
+        val focused = LocalWindowInfo.current.isWindowFocused
+        var leftAres by remember { mutableStateOf(false) }
+        LaunchedEffect(focused) {
+            if (!focused) {
+                leftAres = true
+            } else if (leftAres && (state as? PlanBuilderState.Writing)?.askedClaude == true) {
+                leftAres = false
+                onClaudeReply(context.clipboardText(), true)
+            }
+        }
+        SheetColumn {
+            PlanBuilderContent(
+                state, replacing, onTextChange, onBuild, onEditText, onUse, onCancel = close,
+                onAskClaude = { if (context.askClaude(state.text.trim())) onAskedClaude() },
+                onPasteClaude = { onClaudeReply(context.clipboardText(), false) },
+            )
+        }
     }
 }
+
+/** Sends the text to the Claude app with Ares's instructions. False when there's no Claude app. */
+private fun Context.askClaude(text: String): Boolean {
+    val prompt = ClaudeHandoff.prompt(text)
+    val share = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, prompt)
+        .setPackage(ClaudeHandoff.CLAUDE_PACKAGE)
+    try {
+        startActivity(share)
+        return true
+    } catch (e: ActivityNotFoundException) {
+        // Claude doesn't take shared text: copy it, open Claude, and the person pastes it.
+    }
+    val open = packageManager.getLaunchIntentForPackage(ClaudeHandoff.CLAUDE_PACKAGE)
+    if (open == null) {
+        Toast.makeText(this, "Install the Claude app first, and sign in to it.", Toast.LENGTH_LONG).show()
+        return false
+    }
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Ares plan request", prompt))
+    startActivity(open)
+    Toast.makeText(this, "Copied. Paste it into a new Claude chat and send.", Toast.LENGTH_LONG).show()
+    return true
+}
+
+private fun Context.clipboardText(): String? =
+    getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
 
 /** What the sheet shows, without the sheet around it. */
 @Composable
@@ -60,21 +121,30 @@ internal fun PlanBuilderContent(
     onEditText: () -> Unit,
     onUse: () -> Unit,
     onCancel: () -> Unit,
+    onAskClaude: () -> Unit = {},
+    onPasteClaude: () -> Unit = {},
 ) {
     when (state) {
         is PlanBuilderState.Review -> Review(state, replacing, onEditText, onUse)
-        else -> Write(state, onTextChange, onBuild, onCancel)
+        else -> Write(state, onTextChange, onBuild, onCancel, onAskClaude, onPasteClaude)
     }
 }
 
 @Composable
-private fun Write(state: PlanBuilderState, onTextChange: (String) -> Unit, onBuild: () -> Unit, onCancel: () -> Unit) {
+private fun Write(
+    state: PlanBuilderState,
+    onTextChange: (String) -> Unit,
+    onBuild: () -> Unit,
+    onCancel: () -> Unit,
+    onAskClaude: () -> Unit,
+    onPasteClaude: () -> Unit,
+) {
     val working = state is PlanBuilderState.Working
     val length = state.text.length
-    Eyebrow("BUILD WITH GEMINI")
+    Eyebrow("BUILD WITH AI")
     Text("WRITE YOUR WEEK", style = AresType.Headline.copy(fontSize = 28.sp), color = AresColors.Text, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
     Text(
-        "Paste the routine you already follow, or describe what you want. Gemini, Google's AI, turns it into each day's exercises, sets and reps.",
+        "Paste the routine you already follow, or describe what you want. Gemini (free) or your own Claude app turns it into each day's exercises, sets and reps.",
         style = AresType.Body,
         color = AresColors.Muted,
         modifier = Modifier.padding(bottom = 16.dp),
@@ -110,6 +180,26 @@ private fun Write(state: PlanBuilderState, onTextChange: (String) -> Unit, onBui
             onClick = onBuild,
         )
     }
+    Text(
+        "OR USE YOUR CLAUDE APP",
+        style = AresType.Label,
+        color = AresColors.Faint,
+        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AresButton("Ask Claude", Modifier.weight(1f), enabled = !working && state.text.isNotBlank(), onClick = onAskClaude)
+        AresButton("Paste Claude's reply", Modifier.weight(1f), enabled = !working, onClick = onPasteClaude)
+    }
+    Text(
+        if ((state as? PlanBuilderState.Writing)?.askedClaude == true) {
+            "In Claude, send the message, then tap Copy under its reply and come back. Ares picks the plan up from there."
+        } else {
+            "Uses your own Claude plan: Ares hands your week to the Claude app, and you copy its reply back."
+        },
+        style = AresType.Small,
+        color = AresColors.Muted,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 @Composable

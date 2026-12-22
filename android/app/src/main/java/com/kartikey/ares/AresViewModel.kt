@@ -15,6 +15,7 @@ import com.kartikey.ares.data.DayPlan
 import com.kartikey.ares.data.DayStatus
 import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.FirestoreWorkoutStore
+import com.kartikey.ares.data.ClaudeHandoff
 import com.kartikey.ares.data.LocalWorkoutStore
 import com.kartikey.ares.data.PlanBuilder
 import com.kartikey.ares.data.PlanBuilderException
@@ -95,13 +96,16 @@ sealed interface ActiveTimer {
 sealed interface PlanBuilderState {
     val text: String
 
-    /** Writing or pasting the plan; [error] says why the last try failed. */
-    data class Writing(override val text: String = "", val error: String? = null) : PlanBuilderState
+    /**
+     * Writing or pasting the plan; [error] says why the last try failed. [askedClaude]: the text
+     * went to the Claude app, so Claude's reply is expected back on the clipboard.
+     */
+    data class Writing(override val text: String = "", val error: String? = null, val askedClaude: Boolean = false) : PlanBuilderState
 
-    /** Waiting for Gemini. */
+    /** Waiting for Gemini on the server. */
     data class Working(override val text: String) : PlanBuilderState
 
-    /** Gemini's plan, to check before it replaces the current one. */
+    /** The built plan, from Gemini or Claude, to check before it replaces the current one. */
     data class Review(override val text: String, val plan: WeeklyPlan, val notes: List<String>) : PlanBuilderState
 }
 
@@ -459,6 +463,28 @@ class AresViewModel(
     fun updatePlanText(text: String) = _ui.update { state ->
         val builder = state.planBuilder as? PlanBuilderState.Writing ?: return@update state
         state.copy(planBuilder = builder.copy(text = text.take(PlanBuilder.MAX_TEXT_LENGTH), error = null))
+    }
+
+    /** The text went to the Claude app; its reply will come back through [useClaudeReply]. */
+    fun askedClaude() = _ui.update { state ->
+        val builder = state.planBuilder as? PlanBuilderState.Writing ?: return@update state
+        state.copy(planBuilder = builder.copy(askedClaude = true, error = null))
+    }
+
+    /**
+     * Reads Claude's reply from the clipboard. [quiet] is for the automatic check on returning to
+     * Ares: anything that isn't a plan is ignored. Returns whether it was a plan.
+     */
+    fun useClaudeReply(reply: String?, quiet: Boolean = false): Boolean {
+        val builder = _ui.value.planBuilder as? PlanBuilderState.Writing ?: return false
+        val draft = reply?.let(ClaudeHandoff::readAnswer)
+        val next = when {
+            draft == null -> if (quiet) return false else builder.copy(error = "That isn't Claude's plan. In Claude, tap Copy under its reply, then try again.")
+            draft.plan.isEmpty -> builder.copy(error = draft.notes.firstOrNull() ?: "Claude's reply has no exercises in it.", askedClaude = false)
+            else -> PlanBuilderState.Review(builder.text, draft.plan, draft.notes)
+        }
+        _ui.update { it.copy(planBuilder = next) }
+        return next is PlanBuilderState.Review
     }
 
     /** Sends the text to Gemini; the sheet shows the result for review. */

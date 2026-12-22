@@ -13,6 +13,10 @@ phone; anything already on the phone is uploaded the first time you sign in.
   3x30s ...") or describe what you want ("bands only, 3 days a week"), and Gemini turns it into
   the plan. You check it day by day before it replaces yours. Open it from an empty Workout tab
   or from **Settings > Your data**. It needs Google sign-in and the server set up (below).
+- Or tap **Ask Claude** to use your own Claude app and plan: Ares hands your week to the Claude
+  app with instructions, you send it and tap **Copy** under Claude's reply, and Ares picks the plan
+  up from the clipboard when you come back (or tap **Paste Claude's reply**). Ares never talks to
+  Claude itself, so nothing is billed beyond your Claude plan.
 - Tap a set to tick it off. It records the planned reps with the band you used last time, then
   starts a 60-second rest timer (+15 s or Skip). Tapping a timed set starts its countdown
   instead; tap again or press Done to stop early and keep the time you held.
