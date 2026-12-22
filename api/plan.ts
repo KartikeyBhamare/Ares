@@ -16,6 +16,8 @@ export const config = { maxDuration: 120 };
 
 // Free on the Gemini API's free tier, with structured output. Check the model list before changing.
 export const DEFAULT_MODEL = "gemini-3.6-flash";
+// Also free with structured output; tried in turn when a model is overloaded (503) or rate-limited (429).
+export const BACKUP_MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"];
 export const MAX_TEXT_LENGTH = 8000;
 
 export const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -151,6 +153,19 @@ export interface Deps {
   askModel(text: string, apiKey: string, model: string): Promise<ModelResult>;
 }
 
+/** Asks each model in turn until one isn't busy: a busy model (429 or 5xx) moves on to the next. */
+async function askFirstAvailable(models: string[], ask: (model: string) => Promise<ModelResult>): Promise<ModelResult> {
+  for (let i = 0; ; i++) {
+    try {
+      return await ask(models[i]);
+    } catch (error) {
+      const busy = error instanceof GeminiError && (error.status === 429 || error.status >= 500);
+      if (!busy || i === models.length - 1) throw error;
+      console.warn(JSON.stringify({ event: "gemini_busy", model: models[i], status: (error as GeminiError).status }));
+    }
+  }
+}
+
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const failure = (status: number, error: string) => json(status, { error });
 
@@ -189,9 +204,11 @@ export async function handlePlanRequest(request: Request, deps: Deps): Promise<R
     return failure(413, `That's too long. Keep it under ${MAX_TEXT_LENGTH.toLocaleString("en")} characters.`);
   }
 
+  const first = deps.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const models = [first, ...BACKUP_MODELS.filter((model) => model !== first)];
   let result: ModelResult;
   try {
-    result = await deps.askModel(text.trim(), apiKey, deps.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL);
+    result = await askFirstAvailable(models, (model) => deps.askModel(text.trim(), apiKey, model));
   } catch (error) {
     const status = error instanceof GeminiError ? error.status : 0;
     console.error(JSON.stringify({ event: "gemini_error", status, message: String(error instanceof Error ? error.message : error).slice(0, 500) }));

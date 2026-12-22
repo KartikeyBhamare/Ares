@@ -100,7 +100,7 @@ workflow**. When it finishes, download **Ares-apk** from the run's page, unzip i
 The app sends the person's text, with their Firebase sign-in, to `api/plan.ts`. That's a server
 function on Vercel (the `ares-workout-log` project, redeployed on every push to `main`) at
 `https://ares-workout-log.vercel.app/api/plan`. The function checks the sign-in, asks Gemini
-(`gemini-3.6-flash` on the Gemini API's free tier) for the plan in a fixed JSON shape, and returns
+(`gemini-3.6-flash` on the Gemini API's free tier, falling back to other free Gemini models when it's busy) for the plan in a fixed JSON shape, and returns
 it in the app's format. The app checks every value again before showing it. The Gemini key stays
 on the server; it is never in the app or this repository.
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   DAYS,
+  BACKUP_MODELS,
   DEFAULT_MODEL,
   GeminiError,
   MAX_TEXT_LENGTH,
@@ -143,6 +144,29 @@ test("the output schema only uses what structured outputs accept", () => {
   };
   visit(OUTPUT_SCHEMA);
   assert.deepEqual(toPlan(emptyWeek()), { plan: {}, notes: [] });
+});
+
+test("a busy model hands over to the next free one", async () => {
+  const tried: string[] = [];
+  const busyThenOk = deps({
+    askModel: async (_text, _key, model) => {
+      tried.push(model);
+      if (tried.length < 2) throw new GeminiError(503, "high demand");
+      return { kind: "ok", output: emptyWeek() };
+    },
+  }).d;
+  assert.equal((await handlePlanRequest(post({ text: "x" }), busyThenOk)).status, 200);
+  assert.deepEqual(tried, [DEFAULT_MODEL, BACKUP_MODELS[0]]);
+
+  tried.length = 0;
+  const allBusy = deps({ askModel: async (_t, _k, model) => { tried.push(model); throw new GeminiError(503, "high demand"); } }).d;
+  assert.equal((await handlePlanRequest(post({ text: "x" }), allBusy)).status, 503);
+  assert.deepEqual(tried, [DEFAULT_MODEL, ...BACKUP_MODELS]);
+
+  tried.length = 0;
+  const badKey = deps({ askModel: async (_t, _k, model) => { tried.push(model); throw new GeminiError(400, "API key not valid"); } }).d;
+  assert.equal((await handlePlanRequest(post({ text: "x" }), badKey)).status, 503);
+  assert.deepEqual(tried, [DEFAULT_MODEL]);
 });
 
 test("GEMINI_MODEL switches the model without a code change", async () => {
