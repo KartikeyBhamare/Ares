@@ -60,9 +60,8 @@ version on Vercel.
   (`users/{uid}/days/{yyyy-MM-dd}`), chosen in `AresViewModel`.
 - Tests: Robolectric + Compose UI tests in `app/src/test`.
 - `android/install.cmd` installs the newest Ares APK from Downloads over USB (`-Build` builds first).
-- Plan builder: the app (`data/PlanBuilder.kt`) posts the person's text with their Firebase ID token
-  to `api/plan.ts`, a Vercel function in the `ares-workout-log` project that calls Claude. Its
-  settings (`ANTHROPIC_API_KEY`, `FIREBASE_PROJECT_ID`, `ALLOWED_EMAILS`) live only in Vercel;
-  never put them in the repository. After changing `api/` or `tests/`, run `npm test` and
-  `npm run typecheck` in the repository root as well. After pushing, check the Vercel deploy is
-  ready: a broken function deploy also takes down the old web version.
+- Plan builder: `data/PlanBuilder.kt` sends the person's text to Gemini through Firebase AI Logic
+  (`firebase-ai`, Gemini Developer API, free Spark plan); there is no server. The model ID is
+  `GeminiPlanBuilder.MODEL`: before changing it, check the Firebase AI Logic model list for one that
+  is free and supports JSON output. App Check for AI Logic must stay Unenforced in the Firebase
+  console, because sideloaded APKs can't pass it.

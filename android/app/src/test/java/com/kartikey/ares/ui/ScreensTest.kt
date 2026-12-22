@@ -320,7 +320,7 @@ class ScreensTest {
         shown("REST DAY").assertExists()
         shown("Nothing planned for Thursday").assertExists()
         save("workout-empty")
-        shown("Write your whole week with Claude").performClick()
+        shown("Write your whole week with Gemini").performClick()
         assertTrue("open plan builder" in actions.calls)
     }
 
@@ -347,7 +347,7 @@ class ScreensTest {
         compose.onNodeWithText("Build plan").performClick()
         assertTrue(built)
         state = PlanBuilderState.Working(state.text)
-        compose.onNodeWithText("Claude is reading your plan. This can take up to a minute.").assertExists()
+        compose.onNodeWithText("Gemini is reading your plan. This can take up to a minute.").assertExists()
         compose.onNodeWithText("Building…").assertIsNotEnabled()
         save("plan-builder-working")
 

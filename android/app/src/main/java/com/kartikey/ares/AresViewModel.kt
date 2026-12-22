@@ -18,7 +18,7 @@ import com.kartikey.ares.data.FirestoreWorkoutStore
 import com.kartikey.ares.data.LocalWorkoutStore
 import com.kartikey.ares.data.PlanBuilder
 import com.kartikey.ares.data.PlanBuilderException
-import com.kartikey.ares.data.ServerPlanBuilder
+import com.kartikey.ares.data.GeminiPlanBuilder
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.SignInException
 import com.kartikey.ares.data.Target
@@ -91,17 +91,17 @@ sealed interface ActiveTimer {
     ) : ActiveTimer
 }
 
-/** The "build my plan with Claude" sheet. */
+/** The "build my plan with Gemini" sheet. */
 sealed interface PlanBuilderState {
     val text: String
 
     /** Writing or pasting the plan; [error] says why the last try failed. */
     data class Writing(override val text: String = "", val error: String? = null) : PlanBuilderState
 
-    /** Waiting for Claude. */
+    /** Waiting for Gemini. */
     data class Working(override val text: String) : PlanBuilderState
 
-    /** Claude's plan, to check before it replaces the current one. */
+    /** Gemini's plan, to check before it replaces the current one. */
     data class Review(override val text: String, val plan: WeeklyPlan, val notes: List<String>) : PlanBuilderState
 }
 
@@ -171,7 +171,11 @@ class AresViewModel(
     private val auth = if (firebaseReady) AuthRepository(FirebaseAuth.getInstance()) else null
     private val prefs = app.getSharedPreferences("ares", Context.MODE_PRIVATE)
     private val haptics = Haptics(app)
-    private val planBuilder: PlanBuilder = planBuilder ?: ServerPlanBuilder(idToken = { auth?.idToken() })
+    private val planBuilder: PlanBuilder = planBuilder ?: if (firebaseReady) {
+        GeminiPlanBuilder()
+    } else {
+        PlanBuilder { throw PlanBuilderException("The plan builder needs Firebase, which this copy of Ares isn't set up with.") }
+    }
     private var planBuilderJob: Job? = null
 
     private val localStore by lazy {
@@ -461,7 +465,7 @@ class AresViewModel(
         state.copy(planBuilder = builder.copy(text = text.take(PlanBuilder.MAX_TEXT_LENGTH), error = null))
     }
 
-    /** Sends the text to Claude; the sheet shows the result for review. */
+    /** Sends the text to Gemini; the sheet shows the result for review. */
     fun buildPlan() {
         val text = (_ui.value.planBuilder as? PlanBuilderState.Writing)?.text?.trim().orEmpty()
         if (text.isEmpty()) return
@@ -471,7 +475,7 @@ class AresViewModel(
             val next = try {
                 val draft = planBuilder.build(text)
                 if (draft.plan.isEmpty) {
-                    PlanBuilderState.Writing(text, draft.notes.firstOrNull() ?: "Claude didn't find any exercises in that. Add more detail and try again.")
+                    PlanBuilderState.Writing(text, draft.notes.firstOrNull() ?: "Gemini didn't find any exercises in that. Add more detail and try again.")
                 } else {
                     PlanBuilderState.Review(text, draft.plan, draft.notes)
                 }

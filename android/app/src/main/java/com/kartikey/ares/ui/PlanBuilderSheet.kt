@@ -30,7 +30,7 @@ private const val EXAMPLE = "Mon, push: push-ups 3x12, band chest press 3x10, pl
     "Or describe it: \"bands only, 3 days a week, 40 minutes\""
 
 /**
- * Builds the whole week from written text with Claude: write or paste, wait, then check the
+ * Builds the whole week from written text with Gemini: write or paste, wait, then check the
  * result before it replaces the plan.
  *
  * @param replacing whether there's a plan already, which this would replace.
@@ -71,10 +71,10 @@ internal fun PlanBuilderContent(
 private fun Write(state: PlanBuilderState, onTextChange: (String) -> Unit, onBuild: () -> Unit, onCancel: () -> Unit) {
     val working = state is PlanBuilderState.Working
     val length = state.text.length
-    Eyebrow("BUILD WITH CLAUDE")
+    Eyebrow("BUILD WITH GEMINI")
     Text("WRITE YOUR WEEK", style = AresType.Headline.copy(fontSize = 28.sp), color = AresColors.Text, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
     Text(
-        "Paste the routine you already follow, or describe what you want. Claude turns it into each day's exercises, sets and reps.",
+        "Paste the routine you already follow, or describe what you want. Gemini, Google's AI, turns it into each day's exercises, sets and reps.",
         style = AresType.Body,
         color = AresColors.Muted,
         modifier = Modifier.padding(bottom = 16.dp),
@@ -93,7 +93,7 @@ private fun Write(state: PlanBuilderState, onTextChange: (String) -> Unit, onBui
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(color = AresColors.Volt, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
             Text(
-                "Claude is reading your plan. This can take up to a minute.",
+                "Gemini is reading your plan. This can take up to a minute.",
                 style = AresType.Small,
                 color = AresColors.Muted,
                 modifier = Modifier.padding(start = 12.dp),
@@ -127,7 +127,7 @@ private fun Review(state: PlanBuilderState.Review, replacing: Boolean, onEditTex
     )
     if (state.notes.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).card(AresColors.Surface2, 18.dp).padding(14.dp)) {
-            Eyebrow("FROM CLAUDE", Modifier.padding(bottom = 6.dp))
+            Eyebrow("FROM GEMINI", Modifier.padding(bottom = 6.dp))
             state.notes.forEach { Text(it, style = AresType.Small, color = AresColors.Text, modifier = Modifier.padding(top = 2.dp)) }
         }
     }

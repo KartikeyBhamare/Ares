@@ -52,7 +52,7 @@ class AresViewModelTest {
         return AresViewModel(app, clock, Dispatchers.Main, builder).also { idle() }
     }
 
-    /** Stands in for Claude: answers when the test says so. */
+    /** Stands in for Gemini: answers when the test says so. */
     private class FakeBuilder : PlanBuilder {
         val requests = mutableListOf<String>()
         var answer = CompletableDeferred<PlanDraft>()
@@ -259,7 +259,7 @@ class AresViewModelTest {
     }
 
     @Test
-    fun `when Claude can't build a plan, the text stays with the reason`() {
+    fun `when Gemini can't build a plan, the text stays with the reason`() {
         val builder = FakeBuilder()
         val vm = viewModel(builder = builder)
         vm.openPlanBuilder()
@@ -274,7 +274,7 @@ class AresViewModelTest {
         idle()
         assertEquals(PlanBuilderState.Writing("asdf", "That doesn't look like a workout plan."), vm.ui.value.planBuilder)
 
-        // Closing while Claude works drops the answer when it comes.
+        // Closing while Gemini works drops the answer when it comes.
         builder.answer = CompletableDeferred()
         vm.buildPlan()
         idle()
