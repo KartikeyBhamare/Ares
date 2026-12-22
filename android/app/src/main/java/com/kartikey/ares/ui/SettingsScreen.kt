@@ -1,5 +1,8 @@
 package com.kartikey.ares.ui
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,12 +26,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -36,6 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kartikey.ares.data.WeeklyPlan
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import com.kartikey.ares.data.WorkoutLog
 import com.kartikey.ares.data.activeDays
 import com.kartikey.ares.data.setCount
@@ -45,7 +57,7 @@ sealed interface Account {
     /** No Firebase in this build yet. */
     data object ThisPhone : Account
 
-    data class Google(val label: String) : Account
+    data class Google(val label: String, val photoUrl: String? = null) : Account
 }
 
 /**
@@ -92,7 +104,9 @@ private fun AccountCard(account: Account, onSignOut: () -> Unit) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(AresColors.Surface2), contentAlignment = Alignment.Center) {
                 when (account) {
                     Account.ThisPhone -> Icon(AresIcons.Phone, contentDescription = null, tint = AresColors.Muted, modifier = Modifier.size(20.dp))
-                    is Account.Google -> Text(account.label.take(1).uppercase(), style = AresType.Number, color = AresColors.Volt)
+                    is Account.Google -> ProfilePhoto(account.photoUrl) {
+                        Text(account.label.take(1).uppercase(), style = AresType.Number, color = AresColors.Volt)
+                    }
                 }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -211,3 +225,38 @@ private fun DialogButton(label: String, color: Color, onClick: () -> Unit) {
 }
 
 private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
+
+/** The Google account's profile photo; [fallback] (the initial) until it loads, or if it can't. */
+@Composable
+private fun ProfilePhoto(url: String?, fallback: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val photo by produceState<ImageBitmap?>(null, url) {
+        value = url?.let { withContext(Dispatchers.IO) { loadProfilePhoto(context, it) } }
+    }
+    val image = photo
+    if (image == null) {
+        fallback()
+    } else {
+        Image(image, contentDescription = "Your Google profile photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** Downloads the photo once, at a size that stays sharp on the card, and keeps it in the cache. */
+private fun loadProfilePhoto(context: Context, url: String): ImageBitmap? = runCatching {
+    // Google photo links end in a size, such as "=s96-c"; ask for one twice the card's.
+    val sized = url.replace(Regex("=s\\d+(-c)?$"), "=s192-c")
+    val file = File(context.cacheDir, "profile-photo-${sized.hashCode()}")
+    if (!file.exists()) {
+        val connection = URL(sized).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        try {
+            if (connection.responseCode != 200) return null
+            val bytes = connection.inputStream.use { it.readBytes() }
+            file.writeBytes(bytes)
+        } finally {
+            connection.disconnect()
+        }
+    }
+    BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+}.getOrNull()

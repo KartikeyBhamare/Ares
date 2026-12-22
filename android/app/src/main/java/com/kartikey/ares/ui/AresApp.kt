@@ -110,7 +110,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                                     log = log,
                                     plan = plan ?: WeeklyPlan(),
                                     account = if (a is AuthState.SignedIn) {
-                                        Account.Google(listOfNotNull(a.name, a.email).joinToString(" · ").ifEmpty { "Signed in" })
+                                        Account.Google(listOfNotNull(a.name, a.email).joinToString(" · ").ifEmpty { "Signed in" }, a.photoUrl)
                                     } else {
                                         Account.ThisPhone
                                     },

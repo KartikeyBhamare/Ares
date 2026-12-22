@@ -66,7 +66,7 @@ sealed interface AuthState {
 
     data object SignedOut : AuthState
 
-    data class SignedIn(val uid: String, val name: String?, val email: String?) : AuthState
+    data class SignedIn(val uid: String, val name: String?, val email: String?, val photoUrl: String? = null) : AuthState
 }
 
 enum class Screen { Workout, Progress, Settings }
@@ -180,7 +180,7 @@ class AresViewModel(
 
     val authState: StateFlow<AuthState> = (
         auth?.user?.map { user ->
-            if (user == null) AuthState.SignedOut else AuthState.SignedIn(user.uid, user.displayName, user.email)
+            if (user == null) AuthState.SignedOut else AuthState.SignedIn(user.uid, user.displayName, user.email, user.photoUrl?.toString())
         } ?: flowOf(AuthState.Local)
         ).stateIn(viewModelScope, SharingStarted.Eagerly, if (firebaseReady) AuthState.Loading else AuthState.Local)
 
