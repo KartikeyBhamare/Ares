@@ -734,9 +734,6 @@ private fun SetChip(
                 Text(setValue(exercise, entry), style = AresType.Number.copy(fontSize = 21.sp), color = if (done) AresColors.Text else AresColors.Muted)
             }
         }
-        entry?.band?.let { band ->
-            BandSwatch(band, Modifier.align(Alignment.TopEnd).padding(7.dp).size(10.dp), ring = if (done) AresColors.Text.copy(alpha = 0.55f) else null)
-        }
     }
 }
 
