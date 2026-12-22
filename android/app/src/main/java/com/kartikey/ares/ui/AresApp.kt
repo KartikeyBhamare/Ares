@@ -171,10 +171,14 @@ fun TabBar(current: Screen, onSelect: (Screen) -> Unit, bottomInset: Dp, modifie
 private fun Tab(icon: ImageVector, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tint by animateColorAsState(if (selected) AresColors.Volt else AresColors.Faint, label = "tab")
     val pill by animateColorAsState(if (selected) AresColors.Volt.copy(alpha = 0.14f) else AresColors.Background.copy(alpha = 0f), label = "pill")
+    val tap = rememberHaptic()
     Column(
         modifier
             .clip(RoundedCornerShape(18.dp))
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(role = Role.Tab) {
+                if (!selected) tap()
+                onClick()
+            }
             .semantics { this.selected = selected }
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

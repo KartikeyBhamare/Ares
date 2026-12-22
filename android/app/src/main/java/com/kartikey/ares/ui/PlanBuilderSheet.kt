@@ -23,11 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +60,8 @@ fun PlanBuilderSheet(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
+    val reject = rememberHaptic(HapticFeedbackType.Reject)
     AresSheet(onDismiss = onClose) { close ->
         // Back from the Claude app: read its reply off the clipboard as soon as Ares has focus again.
         val focused = LocalWindowInfo.current.isWindowFocused
@@ -68,14 +71,14 @@ fun PlanBuilderSheet(
                 leftAres = true
             } else if (leftAres && (state as? PlanBuilderState.Writing)?.askedClaude == true) {
                 leftAres = false
-                onClaudeReply(context.clipboardText(), true)
+                if (onClaudeReply(context.clipboardText(), true)) confirm()
             }
         }
         SheetColumn {
             PlanBuilderContent(
                 state, replacing, onTextChange, onEditText, onUse, onCancel = close,
                 onAskClaude = { if (context.askClaude(state.text.trim())) onAskedClaude() },
-                onPasteClaude = { onClaudeReply(context.clipboardText(), false) },
+                onPasteClaude = { if (onClaudeReply(context.clipboardText(), false)) confirm() else reject() },
             )
         }
     }
@@ -172,6 +175,7 @@ private fun Write(
 
 @Composable
 private fun Review(state: PlanBuilderState.Review, replacing: Boolean, onEditText: () -> Unit, onUse: () -> Unit) {
+    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
     val plan = state.plan
     val exercises = plan.days.values.sumOf { it.exercises.size }
     val days = plan.days.values.count { !it.isRest }
@@ -206,7 +210,10 @@ private fun Review(state: PlanBuilderState.Review, replacing: Boolean, onEditTex
     }
     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AresButton("Edit text", Modifier.weight(1f), onClick = onEditText)
-        AresButton("Use this plan", Modifier.weight(1f), primary = true, onClick = onUse)
+        AresButton("Use this plan", Modifier.weight(1f), primary = true) {
+            confirm()
+            onUse()
+        }
     }
 }
 

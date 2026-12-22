@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -245,6 +246,7 @@ private fun TopBar(streak: Int) {
 
 @Composable
 private fun WeekHeader(dates: List<LocalDate>, showToday: Boolean, actions: WorkoutActions) {
+    val tap = rememberHaptic()
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "${dates.first().dayOfMonth} ${dates.first().shortMonth()} – ${dates.last().dayOfMonth} ${dates.last().shortMonth()}".uppercase(),
@@ -261,13 +263,22 @@ private fun WeekHeader(dates: List<LocalDate>, showToday: Boolean, actions: Work
                     .padding(end = 8.dp)
                     .clip(RoundedCornerShape(99.dp))
                     .background(AresColors.Volt)
-                    .clickable(role = Role.Button, onClick = actions::goToToday)
+                    .clickable(role = Role.Button) {
+                        tap()
+                        actions.goToToday()
+                    }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
-        RoundIconButton(AresIcons.ChevronLeft, "Previous week") { actions.changeWeek(-1) }
+        RoundIconButton(AresIcons.ChevronLeft, "Previous week") {
+            tap()
+            actions.changeWeek(-1)
+        }
         Spacer(Modifier.width(6.dp))
-        RoundIconButton(AresIcons.ChevronRight, "Next week") { actions.changeWeek(1) }
+        RoundIconButton(AresIcons.ChevronRight, "Next week") {
+            tap()
+            actions.changeWeek(1)
+        }
     }
 }
 
@@ -293,6 +304,7 @@ private fun WeekStrip(
     plan: WeeklyPlan,
     onSelect: (LocalDate) -> Unit,
 ) {
+    val tap = rememberHaptic()
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         dates.forEach { date ->
             val isSelected = date == selected
@@ -302,7 +314,10 @@ private fun WeekStrip(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Tab) { onSelect(date) }
+                    .clickable(role = Role.Tab) {
+                        if (!isSelected) tap()
+                        onSelect(date)
+                    }
                     .padding(vertical = 4.dp)
                     .semantics {
                         contentDescription = "${date.dayOfWeek.displayName()} ${date.dayOfMonth}" +
@@ -667,6 +682,7 @@ private fun SetChip(
 ) {
     val done = entry != null
     val shape = RoundedCornerShape(15.dp)
+    val longPressTap = rememberHaptic(HapticFeedbackType.LongPress)
     val tint = AresColors.focusTint(day)
     val background by animateColorAsState(
         when {
@@ -715,7 +731,10 @@ private fun SetChip(
                 enabled = enabled,
                 role = Role.Checkbox,
                 onClick = onTap,
-                onLongClick = onLongPress,
+                onLongClick = {
+                    longPressTap()
+                    onLongPress()
+                },
                 onLongClickLabel = "Edit reps and band",
             )
             .semantics { contentDescription = setDescription(exercise, set, entry, running != null) },

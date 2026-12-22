@@ -41,6 +41,7 @@ import kotlin.math.ceil
 /** The countdown card at the bottom: rest between sets, or a timed set in progress. */
 @Composable
 fun TimerDock(timer: ActiveTimer?, actions: WorkoutActions, modifier: Modifier = Modifier) {
+    val tap = rememberHaptic()
     // Keep the last timer's content while the card slides away.
     var shown by remember { mutableStateOf(timer) }
     if (timer != null) shown = timer
@@ -98,7 +99,10 @@ fun TimerDock(timer: ActiveTimer?, actions: WorkoutActions, modifier: Modifier =
                 val small = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 when (t) {
                     is ActiveTimer.Rest -> {
-                        AresButton("+15 s", padding = small, color = AresColors.Line, onClick = actions::addRestTime)
+                        AresButton("+15 s", padding = small, color = AresColors.Line) {
+                            tap()
+                            actions.addRestTime()
+                        }
                         AresButton("Skip", padding = small, primary = true, onClick = actions::stopTimer)
                     }
                     is ActiveTimer.Work -> {

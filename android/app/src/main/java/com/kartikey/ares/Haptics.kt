@@ -19,6 +19,12 @@ class Haptics(context: Context) {
     /** A short, firm buzz when a set is ticked (60 ms, as in the old app). */
     fun tick() = vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
 
+    /** A lighter tap when a set is un-ticked, so undoing feels different from logging. */
+    fun untick() = vibrate(
+        if (Build.VERSION.SDK_INT >= 29) VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+        else VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE),
+    )
+
     /** Two strong pulses when a timer runs out, easy to feel mid-exercise. */
     fun timerDone() = vibrate(VibrationEffect.createWaveform(longArrayOf(0, 220, 140, 220), -1))
 

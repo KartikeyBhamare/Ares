@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -43,14 +44,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kartikey.ares.data.WeeklyPlan
+import com.kartikey.ares.data.WorkoutLog
+import com.kartikey.ares.data.activeDays
+import com.kartikey.ares.data.setCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import com.kartikey.ares.data.WorkoutLog
-import com.kartikey.ares.data.activeDays
-import com.kartikey.ares.data.setCount
 
 /** Where workouts are kept, as shown on the account card. */
 sealed interface Account {
@@ -135,6 +136,7 @@ private fun AccountCard(account: Account, onSignOut: () -> Unit) {
 
 @Composable
 private fun DataCard(log: WorkoutLog?, plan: WeeklyPlan, account: Account, onBuildPlan: () -> Unit, onDeleteHistory: () -> Unit) {
+    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
     var confirming by remember { mutableStateOf(false) }
     val workouts = log?.activeDays() ?: 0
     val sets = log?.setCount() ?: 0
@@ -182,6 +184,7 @@ private fun DataCard(log: WorkoutLog?, plan: WeeklyPlan, account: Account, onBui
             },
             confirmButton = {
                 DialogButton("Delete", AresColors.Error) {
+                    confirm()
                     confirming = false
                     onDeleteHistory()
                 }

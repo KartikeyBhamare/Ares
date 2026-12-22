@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +83,7 @@ internal fun ExerciseEditor(
     onDelete: (() -> Unit)?,
     onCancel: () -> Unit,
 ) {
+    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var timed by remember { mutableStateOf(existing?.isTimed ?: false) }
     var sets by remember { mutableIntStateOf(existing?.sets ?: 3) }
@@ -147,6 +149,7 @@ internal fun ExerciseEditor(
                 primary = true,
                 enabled = canSave,
             ) {
+                confirm()
                 onSave(Exercise(trimmed, sets, if (timed) Target.Seconds(seconds) else Target.Reps(reps)))
             }
         }
@@ -159,7 +162,10 @@ internal fun ExerciseEditor(
                     .align(Alignment.CenterHorizontally)
                     .padding(top = 10.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, onClick = onDelete)
+                    .clickable(role = Role.Button) {
+                        confirm()
+                        onDelete()
+                    }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
@@ -254,11 +260,15 @@ internal fun AresTextField(
 @Composable
 private fun Choice(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val background by animateColorAsState(if (selected) AresColors.Volt else AresColors.Surface2, label = "choice")
+    val tap = rememberHaptic()
     Box(
         modifier
             .clip(RoundedCornerShape(14.dp))
             .background(background)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(role = Role.RadioButton) {
+                if (!selected) tap()
+                onClick()
+            }
             .semantics { this.selected = selected }
             .padding(vertical = 13.dp),
         contentAlignment = Alignment.Center,

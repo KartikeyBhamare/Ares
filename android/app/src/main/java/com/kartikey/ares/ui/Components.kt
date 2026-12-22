@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,6 +31,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -168,4 +171,14 @@ fun rememberElapsedRealtime(): Long {
         }
     }
     return now
+}
+
+/**
+ * A light system tap for taps that change something (tabs, days, steppers, choices). It follows
+ * the phone's own touch-feedback setting, unlike the stronger buzzes in [com.kartikey.ares.Haptics].
+ */
+@Composable
+internal fun rememberHaptic(type: HapticFeedbackType = HapticFeedbackType.SegmentTick): () -> Unit {
+    val haptic = LocalHapticFeedback.current
+    return remember(haptic, type) { { haptic.performHapticFeedback(type) } }
 }

@@ -17,8 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -198,12 +199,16 @@ internal fun Stepper(value: Int, step: Int, unit: String, modifier: Modifier = M
 
 @Composable
 private fun StepButton(symbol: String, label: String, primary: Boolean, compact: Boolean, onClick: () -> Unit) {
+    val tap = rememberHaptic(HapticFeedbackType.SegmentFrequentTick)
     Box(
         Modifier
             .size(if (compact) 42.dp else 54.dp)
             .clip(RoundedCornerShape(if (compact) 12.dp else 15.dp))
             .background(if (primary) AresColors.Volt else AresColors.Surface)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = label, role = Role.Button) {
+                tap()
+                onClick()
+            }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Text(symbol, color = if (primary) AresColors.OnVolt else AresColors.Text, fontSize = if (compact) 22.sp else 26.sp, fontWeight = FontWeight.Bold) }
@@ -211,6 +216,7 @@ private fun StepButton(symbol: String, label: String, primary: Boolean, compact:
 
 @Composable
 private fun BandPicker(selected: Band?, onSelect: (Band?) -> Unit) {
+    val tap = rememberHaptic()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         (listOf<Band?>(null) + Band.entries).forEach { band ->
             val isSelected = band == selected
@@ -218,7 +224,10 @@ private fun BandPicker(selected: Band?, onSelect: (Band?) -> Unit) {
                 Modifier
                     .width(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.RadioButton) { onSelect(band) }
+                    .clickable(role = Role.RadioButton) {
+                        if (!isSelected) tap()
+                        onSelect(band)
+                    }
                     .semantics { this.selected = isSelected }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

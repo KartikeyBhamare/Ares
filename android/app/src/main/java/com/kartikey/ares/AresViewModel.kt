@@ -294,7 +294,7 @@ class AresViewModel(
         }
         if (currentLog.isDone(date, exercise.name, set)) {
             store?.save(date, exercise.name, set, null)
-            haptics.tick()
+            haptics.untick()
             return
         }
         if (exercise.isTimed && date == state.today) {
@@ -320,7 +320,7 @@ class AresViewModel(
         if (!_ui.value.canLog(date)) return
         cancelWorkFor(date, exercise.name, set)
         store?.save(date, exercise.name, set, null)
-        haptics.tick()
+        haptics.untick()
     }
 
     /**
