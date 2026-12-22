@@ -388,6 +388,7 @@ private fun DayPage(
             ExerciseCard(
                 number = index + 1,
                 exercise = exercise,
+                day = date.dayOfWeek,
                 sets = day[exercise.name].orEmpty(),
                 lastTime = log.previousSession(exercise.name, date)?.let { (_, sets) -> describeSets(sets.values) },
                 enabled = canLog,
@@ -561,6 +562,7 @@ private fun DayNotice(date: LocalDate, state: UiState, actions: WorkoutActions) 
 private fun ExerciseCard(
     number: Int,
     exercise: Exercise,
+    day: java.time.DayOfWeek,
     sets: Map<Int, SetEntry>,
     lastTime: String?,
     enabled: Boolean,
@@ -570,7 +572,9 @@ private fun ExerciseCard(
     onEdit: () -> Unit,
 ) {
     val complete = sets.size >= exercise.sets
-    val border by animateColorAsState(if (complete) AresColors.Volt.copy(alpha = 0.45f) else Color.Transparent, label = "card")
+    // Finished work takes the day's colour; neon yellow is kept for what's still to do.
+    val focus = AresColors.focusColor(day)
+    val border by animateColorAsState(if (complete) focus.copy(alpha = 0.5f) else Color.Transparent, label = "card")
     Column(
         Modifier
             .fillMaxWidth()
@@ -580,7 +584,7 @@ private fun ExerciseCard(
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NumberBadge(number, complete)
+            NumberBadge(number, complete, focus)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(exercise.name, style = AresType.Title, color = AresColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(exercise.goal(), style = AresType.Small, color = AresColors.Muted, modifier = Modifier.padding(top = 2.dp))
@@ -610,6 +614,7 @@ private fun ExerciseCard(
                 for (set in row) {
                     SetChip(
                         exercise = exercise,
+                        day = day,
                         set = set,
                         entry = sets[set],
                         enabled = enabled,
@@ -628,11 +633,11 @@ private fun ExerciseCard(
 
 /** "01" in a tile; a tick once every set is done. */
 @Composable
-private fun NumberBadge(number: Int, complete: Boolean) {
-    val background by animateColorAsState(if (complete) AresColors.Volt else AresColors.Surface2, label = "badge")
+private fun NumberBadge(number: Int, complete: Boolean, focus: Color) {
+    val background by animateColorAsState(if (complete) focus else AresColors.Surface2, label = "badge")
     Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(background), contentAlignment = Alignment.Center) {
         if (complete) {
-            Icon(AresIcons.Check, contentDescription = null, tint = AresColors.OnVolt, modifier = Modifier.size(24.dp))
+            Icon(AresIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
         } else {
             Text("%02d".format(number), style = AresType.Number.copy(fontSize = 19.sp), color = AresColors.Muted)
         }
@@ -651,6 +656,7 @@ internal fun Exercise.goal(): String = when (val t = target) {
 @Composable
 private fun SetChip(
     exercise: Exercise,
+    day: java.time.DayOfWeek,
     set: Int,
     entry: SetEntry?,
     enabled: Boolean,
@@ -661,9 +667,10 @@ private fun SetChip(
 ) {
     val done = entry != null
     val shape = RoundedCornerShape(15.dp)
+    val tint = AresColors.focusTint(day)
     val background by animateColorAsState(
         when {
-            done -> AresColors.Volt
+            done -> AresColors.focusColor(day).copy(alpha = 0.24f)
             running != null -> AresColors.Volt.copy(alpha = 0.12f)
             else -> AresColors.Surface2
         },
@@ -691,7 +698,19 @@ private fun SetChip(
             .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
             .background(background)
-            .border(if (running != null) 2.dp else 0.dp, if (running != null) AresColors.Volt else Color.Transparent, shape)
+            .border(
+                when {
+                    running != null -> 2.dp
+                    done -> 1.5.dp
+                    else -> 0.dp
+                },
+                when {
+                    running != null -> AresColors.Volt
+                    done -> tint.copy(alpha = 0.45f)
+                    else -> Color.Transparent
+                },
+                shape,
+            )
             .combinedClickable(
                 enabled = enabled,
                 role = Role.Checkbox,
@@ -706,17 +725,17 @@ private fun SetChip(
             Text(
                 if (running != null) "HOLD" else "SET $set",
                 style = AresType.Label.copy(fontSize = 9.5.sp),
-                color = if (done) AresColors.OnVolt.copy(alpha = 0.6f) else AresColors.Faint,
+                color = if (done) tint else AresColors.Faint,
             )
             if (running != null) {
                 val left = ceil((running.endsAt - rememberElapsedRealtime()).coerceAtLeast(0) / 1000.0).toInt()
                 Text("${left}s", style = AresType.Number.copy(fontSize = 21.sp), color = AresColors.Volt)
             } else {
-                Text(setValue(exercise, entry), style = AresType.Number.copy(fontSize = 21.sp), color = if (done) AresColors.OnVolt else AresColors.Muted)
+                Text(setValue(exercise, entry), style = AresType.Number.copy(fontSize = 21.sp), color = if (done) AresColors.Text else AresColors.Muted)
             }
         }
         entry?.band?.let { band ->
-            BandSwatch(band, Modifier.align(Alignment.TopEnd).padding(7.dp).size(10.dp), ring = if (done) AresColors.OnVolt.copy(alpha = 0.55f) else null)
+            BandSwatch(band, Modifier.align(Alignment.TopEnd).padding(7.dp).size(10.dp), ring = if (done) AresColors.Text.copy(alpha = 0.55f) else null)
         }
     }
 }
