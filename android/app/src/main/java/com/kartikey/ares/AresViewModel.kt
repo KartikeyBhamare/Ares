@@ -18,7 +18,7 @@ import com.kartikey.ares.data.FirestoreWorkoutStore
 import com.kartikey.ares.data.LocalWorkoutStore
 import com.kartikey.ares.data.PlanBuilder
 import com.kartikey.ares.data.PlanBuilderException
-import com.kartikey.ares.data.GeminiPlanBuilder
+import com.kartikey.ares.data.ServerPlanBuilder
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.SignInException
 import com.kartikey.ares.data.Target
@@ -171,11 +171,7 @@ class AresViewModel(
     private val auth = if (firebaseReady) AuthRepository(FirebaseAuth.getInstance()) else null
     private val prefs = app.getSharedPreferences("ares", Context.MODE_PRIVATE)
     private val haptics = Haptics(app)
-    private val planBuilder: PlanBuilder = planBuilder ?: if (firebaseReady) {
-        GeminiPlanBuilder()
-    } else {
-        PlanBuilder { throw PlanBuilderException("The plan builder needs Firebase, which this copy of Ares isn't set up with.") }
-    }
+    private val planBuilder: PlanBuilder = planBuilder ?: ServerPlanBuilder(idToken = { auth?.idToken() })
     private var planBuilderJob: Job? = null
 
     private val localStore by lazy {
