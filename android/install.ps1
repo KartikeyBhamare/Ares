@@ -51,12 +51,13 @@ if (-not $adb) {
 
 # --- Optional: build here ---------------------------------------------------------------------
 if ($Build) {
-    if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
+    $hasJava = ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\java.exe")) -or (Get-Command java.exe -ErrorAction SilentlyContinue)
+    if (-not $hasJava) {
         $studioJava = @(
             "$env:ProgramFiles\Android\Android Studio\jbr",
             "$env:LOCALAPPDATA\Programs\Android Studio\jbr"
         ) | Where-Object { Test-Path "$_\bin\java.exe" } | Select-Object -First 1
-        if (-not $studioJava) { Fail "Building needs Android Studio. Without -Build, this installs a ready-made APK instead." }
+        if (-not $studioJava) { Fail "Building needs Java 17 or newer. Without -Build, this installs a ready-made APK instead." }
         $env:JAVA_HOME = $studioJava
     }
     if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk" }
