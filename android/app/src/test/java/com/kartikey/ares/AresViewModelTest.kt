@@ -3,8 +3,13 @@ package com.kartikey.ares
 import android.app.Application
 import android.os.Looper
 import com.kartikey.ares.data.Band
+import com.kartikey.ares.data.DayPlan
+import com.kartikey.ares.data.Exercise
+import com.kartikey.ares.data.PlanJson
+import com.kartikey.ares.data.SamplePlan
 import com.kartikey.ares.data.SetEntry
-import com.kartikey.ares.data.WorkoutPlan
+import com.kartikey.ares.data.Target
+import com.kartikey.ares.data.WeeklyPlan
 import com.kartikey.ares.data.entry
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -18,7 +23,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -34,7 +41,9 @@ class AresViewModelTest {
     private val thursday = LocalDate.of(2026, 12, 17)
     private val app: Application = RuntimeEnvironment.getApplication()
 
-    private fun viewModel(today: LocalDate = thursday): AresViewModel {
+    /** The app as reopened on [today]. [plan] is saved first unless null (keeping what's saved). */
+    private fun viewModel(today: LocalDate = thursday, plan: WeeklyPlan? = SamplePlan.week): AresViewModel {
+        if (plan != null) File(app.filesDir, "plan.json").writeText(PlanJson.format(plan))
         val clock = Clock.fixed(today.atTime(10, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
         return AresViewModel(app, clock, Dispatchers.Main).also { idle() }
     }
@@ -43,7 +52,7 @@ class AresViewModelTest {
 
     private fun advance(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
 
-    private fun exercise(date: LocalDate, name: String) = WorkoutPlan.forDay(date.dayOfWeek).exercises.first { it.name == name }
+    private fun exercise(date: LocalDate, name: String) = SamplePlan.week.forDay(date.dayOfWeek).exercises.first { it.name == name }
 
     @Test
     fun `without Firebase the app saves on the phone`() {
@@ -61,7 +70,7 @@ class AresViewModelTest {
         assertTrue(vm.ui.value.timer is ActiveTimer.Rest)
 
         vm.addRestTime()
-        advance(WorkoutPlan.REST_SECONDS.toLong())
+        advance(WeeklyPlan.REST_SECONDS.toLong())
         assertTrue("+15 s keeps it running", vm.ui.value.timer is ActiveTimer.Rest)
         advance(16)
         assertNull(vm.ui.value.timer)
@@ -122,11 +131,16 @@ class AresViewModelTest {
     fun `ticking the last set of the day celebrates instead of resting`() {
         val saturday = LocalDate.of(2026, 12, 19)
         val vm = viewModel(today = saturday)
-        vm.tapSet(saturday, exercise(saturday, WorkoutPlan.WALK), 1)
+        val stretch = Exercise("Hip Opener", 1, Target.Reps(10))
+        vm.renameDay(DayOfWeek.SATURDAY, "Mobility")
+        idle()
+        vm.saveExercise(DayOfWeek.SATURDAY, null, stretch)
+        idle()
+        vm.tapSet(saturday, stretch, 1)
         idle()
         val celebration = vm.ui.value.celebration
         assertNotNull(celebration)
-        assertEquals("Rest Day", celebration!!.title)
+        assertEquals("Mobility", celebration!!.title)
         assertEquals(1, celebration.streak)
         assertNull(vm.ui.value.timer)
 
@@ -162,6 +176,49 @@ class AresViewModelTest {
         }
         val reopened = viewModel()
         assertEquals(SetEntry(reps = 11, band = Band.BLUE), reopened.log.value!!.entry(thursday, "Band Lat Pulldown", 1))
+    }
+
+    @Test
+    fun `a new user starts with an empty plan and builds their own`() {
+        File(app.filesDir, "plan.json").delete()
+        val vm = viewModel(plan = null)
+        assertEquals(WeeklyPlan(), vm.plan.value)
+
+        val pushUps = Exercise("Push-ups", 3, Target.Reps(15))
+        val plank = Exercise("Plank", 2, Target.Seconds(45))
+        vm.saveExercise(DayOfWeek.MONDAY, null, pushUps)
+        idle()
+        vm.saveExercise(DayOfWeek.MONDAY, null, plank)
+        idle()
+        vm.saveExercise(DayOfWeek.MONDAY, null, Exercise("  Push-ups ", 1, Target.Reps(1))) // same name: ignored
+        idle()
+        vm.renameDay(DayOfWeek.MONDAY, " Push ")
+        idle()
+        assertEquals(DayPlan("Push", listOf(pushUps, plank)), vm.plan.value!!.forDay(DayOfWeek.MONDAY))
+
+        vm.saveExercise(DayOfWeek.MONDAY, 0, pushUps.copy(sets = 4)) // edit in place
+        idle()
+        vm.deleteExercise(DayOfWeek.MONDAY, 1)
+        idle()
+        assertEquals(listOf(pushUps.copy(sets = 4)), vm.plan.value!!.forDay(DayOfWeek.MONDAY).exercises)
+
+        val reopened = viewModel(plan = null)
+        assertEquals(DayPlan("Push", listOf(pushUps.copy(sets = 4))), reopened.plan.value!!.forDay(DayOfWeek.MONDAY))
+        assertTrue(reopened.plan.value!!.forDay(DayOfWeek.TUESDAY).isRest)
+    }
+
+    @Test
+    fun `deleting history keeps the plan`() {
+        val vm = viewModel()
+        vm.tapSet(thursday, exercise(thursday, "Band Squat"), 1)
+        idle()
+        assertTrue(vm.log.value!!.isNotEmpty())
+        vm.deleteHistory()
+        idle()
+        assertEquals(emptyMap<String, Any>(), vm.log.value)
+        assertNull(vm.ui.value.timer)
+        assertEquals(SamplePlan.week, vm.plan.value)
+        assertEquals(emptyMap<String, Any>(), viewModel().log.value)
     }
 
     @Test

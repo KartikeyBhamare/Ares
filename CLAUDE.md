@@ -53,7 +53,9 @@ version on Vercel.
 ## Project notes
 
 - Build: AGP 9.5.3 with built-in Kotlin, Gradle 9.9.4, compileSdk 37.1, minSdk 26, JDK 17+.
-- The weekly plan is `data/WorkoutPlan.kt`; the log model and helpers are `data/WorkoutLog.kt`.
+- Each person builds their own weekly plan in the app (empty to start). The plan model and its
+  saved format are `data/WorkoutPlan.kt`; the log model and helpers are `data/WorkoutLog.kt`.
+  Tests use `SamplePlan` (in `app/src/test`) for a full week.
 - Storage: `LocalWorkoutStore` (JSON file on the phone) or `FirestoreWorkoutStore`
   (`users/{uid}/days/{yyyy-MM-dd}`), chosen in `AresViewModel`.
 - Tests: Robolectric + Compose UI tests in `app/src/test`.

@@ -30,6 +30,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -42,10 +45,13 @@ import com.kartikey.ares.Screen
 import com.kartikey.ares.UiState
 import com.kartikey.ares.WorkoutActions
 import com.kartikey.ares.data.Band
+import com.kartikey.ares.data.DayPlan
 import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.WorkoutLog
-import com.kartikey.ares.data.WorkoutPlan
+import com.kartikey.ares.data.SamplePlan
+import com.kartikey.ares.data.Target
+import com.kartikey.ares.data.WeeklyPlan
 import com.kartikey.ares.data.setCount
 import com.kartikey.ares.data.with
 import org.junit.Assert.assertEquals
@@ -80,7 +86,7 @@ class ScreensTest {
     /** Monday done, Tuesday and Wednesday started, Thursday (today) part done with details. */
     private val log: WorkoutLog = run {
         var l: WorkoutLog = emptyMap()
-        WorkoutPlan.forDay(DayOfWeek.MONDAY).exercises.forEach { ex -> for (s in 1..ex.sets) l = l.with(monday, ex.name, s, SetEntry(reps = 12)) }
+        SamplePlan.week.forDay(DayOfWeek.MONDAY).exercises.forEach { ex -> for (s in 1..ex.sets) l = l.with(monday, ex.name, s, SetEntry(reps = 12)) }
         l = l.with(tuesday, "Band Row", 1, SetEntry(reps = 12, band = Band.RED))
             .with(tuesday, "Band Row", 2, SetEntry(reps = 12, band = Band.RED))
             .with(tuesday, "Band Row", 3, SetEntry(reps = 10, band = Band.RED))
@@ -98,6 +104,7 @@ class ScreensTest {
         override fun stopTimer() { calls += "stop" }
         override fun addRestTime() { calls += "+15" }
         override fun dismissCelebration() { calls += "dismiss" }
+        override fun saveExercise(day: DayOfWeek, index: Int?, exercise: Exercise) { calls += "save $day $index ${exercise.name}" }
     }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent {
@@ -220,14 +227,16 @@ class ScreensTest {
     }
 
     @Test
-    fun `history shows set details and where data is kept`() {
+    fun `progress shows stats and history, and history can be deleted`() {
+        var deleted = false
         show {
             ProgressScreen(
                 log = log,
+                plan = SamplePlan.week,
                 today = thursday,
                 account = Account.ThisPhone,
                 insets = insets,
-                onImport = {}, onSignOut = {},
+                onDeleteHistory = { deleted = true }, onSignOut = {},
             )
         }
         compose.onNodeWithText("PROGRESS").assertExists()
@@ -237,6 +246,66 @@ class ScreensTest {
         save("progress")
         scrollTo("12, 12, 12 reps · Green band")
         save("progress-history")
+
+        scrollTo("Delete history")
+        compose.onNodeWithText("Delete history").performClick()
+        compose.onNodeWithText("Delete all workouts?").assertExists()
+        compose.onNodeWithText("Delete").performClick()
+        assertTrue(deleted)
+    }
+
+    @Test
+    fun `an empty plan invites you to build the day`() {
+        val actions = Recorder()
+        showWorkout(today(), actions, plan = WeeklyPlan(), log = emptyMap())
+        shown("REST DAY").assertExists()
+        shown("Nothing planned for Thursday").assertExists()
+        save("workout-empty")
+    }
+
+    @Test
+    fun `exercises can be edited, and new ones added below them`() {
+        showWorkout(today(), Recorder())
+        compose.onNodeWithContentDescription("Edit Band Chest Press").assertExists()
+    }
+
+    @Test
+    fun `add exercise opens the editor for that weekday`() {
+        val arms = WeeklyPlan(mapOf(DayOfWeek.THURSDAY to DayPlan("Arms", listOf(Exercise("Curl", 3, Target.Reps(10))))))
+        showWorkout(today(), Recorder(), plan = arms, log = emptyMap())
+        shown("ARMS").assertExists()
+        shown("Add exercise").performClick()
+        compose.onNodeWithText("ADD EXERCISE").assertExists()
+        compose.onNodeWithText("EVERY THURSDAY").assertExists()
+    }
+
+    @Test
+    fun `the exercise editor adds a timed exercise`() {
+        var saved: Exercise? = null
+        show {
+            Box(Modifier.background(AresColors.Surface)) {
+                ExerciseEditor(
+                    day = DayOfWeek.MONDAY,
+                    existing = null,
+                    takenNames = setOf("Push-ups"),
+                    onSave = { saved = it },
+                    onDelete = null,
+                    onCancel = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Add").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("push-ups")
+        compose.onNodeWithText("push-ups is already on Monday").assertExists()
+        compose.onNodeWithText("Add").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.onNode(hasSetTextAction()).performTextInput("Wall Sit")
+        compose.onNodeWithText("Timed").performClick()
+        compose.onNodeWithContentDescription("More sets").performClick()
+        compose.onNodeWithContentDescription("More seconds").performClick()
+        save("exercise-editor")
+        compose.onNodeWithText("Add").performClick()
+        assertEquals(Exercise("Wall Sit", 4, Target.Seconds(35)), saved)
     }
 
     @Test
@@ -244,10 +313,11 @@ class ScreensTest {
         show {
             ProgressScreen(
                 log = emptyMap(),
+                plan = WeeklyPlan(),
                 today = thursday,
                 account = Account.Google("Alex · alex@example.com"),
                 insets = insets,
-                onImport = {}, onSignOut = {},
+                onDeleteHistory = {}, onSignOut = {},
             )
         }
         scrollTo("No workouts logged yet")
@@ -299,9 +369,9 @@ class ScreensTest {
     }
 
     /** The workout screen with the tab bar under it, as the app shows it. */
-    private fun showWorkout(state: UiState, actions: WorkoutActions) = show {
+    private fun showWorkout(state: UiState, actions: WorkoutActions, plan: WeeklyPlan = SamplePlan.week, log: WorkoutLog = this.log) = show {
         Box(Modifier.fillMaxSize()) {
-            WorkoutScreen(state, log, PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp), actions)
+            WorkoutScreen(state, log, plan, PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp), actions)
             TabBar(Screen.Workout, {}, 16.dp, Modifier.align(Alignment.BottomCenter))
         }
     }

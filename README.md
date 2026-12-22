@@ -1,13 +1,14 @@
 # Ares
 
-A workout tracker for a home routine built on resistance bands. It's a native Android app
+A workout tracker for your own routine, with band training in mind. It's a native Android app
 (Kotlin + Jetpack Compose). Until Firebase is set up, workouts are saved on the phone. Once it
 is, they're saved under your Google account, so they survive reinstalls and follow you to a new
 phone; anything already on the phone is uploaded the first time you sign in.
 
-- Monday Push, Tuesday Pull, Wednesday Legs, Thursday and Friday Full Body (all with core work);
-  the weekend is rest days with a 10K-step walk. Exercises are 3 sets of 12, except the plank
-  and mountain climbers, which are 3 holds of 30 seconds.
+- You build your own weekly plan: tap **Add exercise** on any day and give it a name, sets, and
+  reps or a time (for holds like a plank). Each weekday's plan repeats every week. The pencil
+  on an exercise edits or removes it; the pencil by the day's title names the day ("Push day").
+  A day with nothing on it is a rest day. New installs start with an empty plan.
 - Tap a set to tick it off. It records the planned reps with the band you used last time, then
   starts a 60-second rest timer (+15 s or Skip). Tapping a timed set starts its countdown
   instead; tap again or press Done to stop early and keep the time you held.
@@ -17,11 +18,13 @@ phone; anything already on the phone is uploaded the first time you sign in.
   until you press **Edit**, so you can fill in a missed set.
 - Two tabs at the bottom: **Workout** (today's plan) and **Progress** (current and best streak,
   workouts and sets logged, this week's chart, a 12-week grid, and every day you trained with
-  reps and bands).
+  reps and bands). **Delete history** under Account wipes every logged set and keeps the plan.
 - Dark look with a volt-green accent, Barlow type, and a dumbbell "A" app icon that the splash
   screen also shows.
 
-The plan lives in `android/app/src/main/java/com/kartikey/ares/data/WorkoutPlan.kt`.
+The plan model is in `android/app/src/main/java/com/kartikey/ares/data/WorkoutPlan.kt`. Each
+person's plan is saved with their workouts: in `plan.json` on the phone, or at
+`users/{uid}/plan/weekly` in Firestore.
 
 ## Project layout
 
@@ -30,8 +33,7 @@ The plan lives in `android/app/src/main/java/com/kartikey/ares/data/WorkoutPlan.
 | `android/` | The Android app (`./gradlew assembleRelease` builds it) |
 | `firestore.rules` | Firestore security rules: each person can only reach their own data |
 | `.github/workflows/android.yml` | Builds and tests the app, then uploads the APK |
-| `export.html` | One-off page that saves the old web version's history to a file |
-| `index.html`, `manifest.json`, `sw.js`, `icon.svg` | The old web version; to be removed once history is moved |
+| `index.html`, `manifest.json`, `sw.js`, `icon.svg` | The old web version, no longer used |
 
 ## One-time setup
 
@@ -101,22 +103,6 @@ To build on your own computer instead, install Android Studio, put `google-servi
 `android/app`, create `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`,
 `keyPassword`), and run `.\install.cmd -Build` in the `android` folder. Both files are kept out
 of git.
-
-## Moving history from the old web version
-
-The web version kept workouts only in the browser it ran in.
-
-1. In that same browser (or the installed web app), open `export.html` on the site where Ares
-   is hosted, for example `https://your-ares-site.vercel.app/export.html`. Tap **Download backup file**.
-2. In the Android app, sign in, open **Progress**, scroll to Account, tap **Import old history** and pick the file.
-
-Importing adds to what's already saved and never removes anything, so importing twice is safe.
-
-The export page also reads the older web version's history (`workoutlog.v2`, with the daily walk
-and core work), so it has to be opened on the site that version ran on.
-
-If the new app is installed as an update over an old Android build of Ares signed with the same
-key, it finds that build's history and imports it automatically after you sign in.
 
 ## Building locally
 

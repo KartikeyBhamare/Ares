@@ -73,7 +73,7 @@ fun WorkoutLog.completedSets(date: LocalDate, plan: DayPlan): Int {
 
 enum class DayStatus { None, Partial, Complete }
 
-fun WorkoutLog.status(date: LocalDate, plan: DayPlan = WorkoutPlan.forDay(date.dayOfWeek)): DayStatus {
+fun WorkoutLog.status(date: LocalDate, plan: DayPlan): DayStatus {
     val done = completedSets(date, plan)
     return when {
         done == 0 -> DayStatus.None
@@ -134,7 +134,6 @@ fun WorkoutLog.suggestedEntry(date: LocalDate, exercise: Exercise, set: Int): Se
     return when (val target = exercise.target) {
         is Target.Reps -> SetEntry(reps = target.count, band = band)
         is Target.Seconds -> SetEntry(seconds = target.count, band = band)
-        is Target.Steps -> SetEntry()
     }
 }
 
@@ -180,11 +179,11 @@ data class HistoryItem(val exercise: String, val entries: List<SetEntry>) {
 
 /**
  * Days with at least one completed set, newest first. Within a day, exercises follow
- * that weekday's plan order; anything not in the plan comes after, alphabetically.
+ * that weekday's order in [plan]; anything not in the plan comes after, alphabetically.
  */
-fun WorkoutLog.history(): List<HistoryDay> = mapNotNull { (key, day) ->
+fun WorkoutLog.history(plan: WeeklyPlan): List<HistoryDay> = mapNotNull { (key, day) ->
     val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-    val order = WorkoutPlan.forDay(date.dayOfWeek).exercises.map { it.name }
+    val order = plan.forDay(date.dayOfWeek).exercises.map { it.name }
     val items = day
         .filterValues { it.isNotEmpty() }
         .map { (exercise, sets) -> HistoryItem(exercise, sets.toSortedMap().values.toList()) }

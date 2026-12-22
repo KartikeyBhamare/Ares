@@ -45,7 +45,7 @@ class WorkoutLogTest {
 
     @Test
     fun `progress only counts sets in the plan`() {
-        val plan = WorkoutPlan.forDay(DayOfWeek.THURSDAY)
+        val plan = SamplePlan.week.forDay(DayOfWeek.THURSDAY)
         val l = log(
             thursday.toString() to mapOf(
                 "Band Squat" to mapOf(1 to SetEntry(), 2 to SetEntry(), 3 to SetEntry()),
@@ -55,15 +55,16 @@ class WorkoutLogTest {
         )
         assertEquals(4, l.completedSets(thursday, plan))
         assertEquals(30, plan.totalSets)
-        assertEquals(DayStatus.Partial, l.status(thursday))
-        assertEquals(DayStatus.None, l.status(thursday.plusDays(1)))
+        assertEquals(DayStatus.Partial, l.status(thursday, plan))
+        assertEquals(DayStatus.None, l.status(thursday.plusDays(1), SamplePlan.week.forDay(DayOfWeek.FRIDAY)))
     }
 
     @Test
-    fun `a rest day is complete once the walk is ticked`() {
+    fun `a day with nothing planned is never complete, but still counts for the streak`() {
         val saturday = LocalDate.of(2026, 12, 19)
-        val l = emptyMap<String, DayLog>().with(saturday, WorkoutPlan.WALK, 1, SetEntry())
-        assertEquals(DayStatus.Complete, l.status(saturday))
+        val l = emptyMap<String, DayLog>().with(saturday, "Stretching", 1, SetEntry())
+        assertEquals(DayStatus.None, l.status(saturday, DayPlan()))
+        assertEquals(1, l.streak(saturday))
     }
 
     @Test
@@ -97,8 +98,6 @@ class WorkoutLogTest {
         assertEquals(SetEntry(reps = 12, band = Band.GREEN), l.suggestedEntry(thursday, row, 1))
         val plank = Exercise("Plank", 3, Target.Seconds(30))
         assertEquals(SetEntry(seconds = 30), l.suggestedEntry(thursday, plank, 1))
-        val walk = Exercise(WorkoutPlan.WALK, 1, Target.Steps(10_000))
-        assertEquals(SetEntry(), l.suggestedEntry(thursday, walk, 1))
     }
 
     @Test
@@ -124,7 +123,7 @@ class WorkoutLogTest {
             "2026-12-16" to mapOf("Band Squat" to mapOf(1 to SetEntry())),
             "not-a-date" to mapOf("Band Squat" to mapOf(1 to SetEntry())),
         )
-        val history = l.history()
+        val history = l.history(SamplePlan.week)
         assertEquals(listOf(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 14)), history.map { it.date })
         // Monday's plan has Push-ups before Plank; unplanned exercises go last, alphabetically.
         assertEquals(listOf("Push-ups", "Plank", "Band Fly", "Zzz Extra"), history[1].exercises.map { it.exercise })
@@ -133,16 +132,33 @@ class WorkoutLogTest {
     }
 
     @Test
-    fun `the plan has timed planks and a walk on rest days`() {
-        DayOfWeek.entries.forEach { assertTrue(WorkoutPlan.forDay(it).exercises.isNotEmpty()) }
-        val sunday = WorkoutPlan.forDay(DayOfWeek.SUNDAY)
-        assertEquals("Rest Day", sunday.title)
-        assertFalse(sunday.exercises.single().hasDetails)
-        val plank = WorkoutPlan.forDay(DayOfWeek.MONDAY).exercises.last()
-        assertEquals("Plank", plank.name)
+    fun `a new plan is empty, and days are named after what's in them`() {
+        val plan = WeeklyPlan()
+        assertTrue(plan.isEmpty)
+        DayOfWeek.entries.forEach { assertTrue(plan.forDay(it).isRest) }
+        assertEquals("Rest day", plan.forDay(DayOfWeek.MONDAY).displayTitle)
+        val friday = SamplePlan.week.forDay(DayOfWeek.FRIDAY)
+        assertEquals("Workout", friday.displayTitle)
+        assertEquals("Push day", friday.copy(title = " Push day ").displayTitle)
+        val plank = SamplePlan.week.forDay(DayOfWeek.MONDAY).exercises.last()
         assertTrue(plank.isTimed)
         assertEquals("3 × 30 s", plank.prescription)
-        assertEquals("3 × 12", WorkoutPlan.forDay(DayOfWeek.MONDAY).exercises.first().prescription)
+        assertFalse(SamplePlan.week.isEmpty)
+    }
+
+    @Test
+    fun `the plan is saved and read back unchanged`() {
+        val plan = SamplePlan.week.withDay(DayOfWeek.SUNDAY, DayPlan("Rest", emptyList()))
+        assertEquals(plan, PlanJson.parse(PlanJson.format(plan)))
+        // Anything unreadable is skipped rather than failing the whole plan.
+        val messy = PlanJson.fromMap(
+            mapOf(
+                "monday" to mapOf("title" to "Push", "exercises" to listOf(mapOf("name" to "Dips", "sets" to 99, "reps" to 8), mapOf("sets" to 3), "junk")),
+                "funday" to mapOf("title" to "?"),
+            ),
+        )
+        assertEquals(WeeklyPlan(mapOf(DayOfWeek.MONDAY to DayPlan("Push", listOf(Exercise("Dips", Exercise.MAX_SETS, Target.Reps(8)))))), messy)
+        assertEquals(WeeklyPlan(), PlanJson.fromMap(null))
     }
 
     @Test
@@ -158,9 +174,9 @@ class WorkoutLogTest {
     @Test
     fun `workout length estimate`() {
         // Thursday: 9 exercises of 3 × 12 reps (100 s a set with rest) and a plank (90 s a set).
-        assertEquals(50, WorkoutPlan.forDay(DayOfWeek.THURSDAY).estimatedMinutes)
-        assertNull(WorkoutPlan.forDay(DayOfWeek.SUNDAY).estimatedMinutes)
-        assertTrue(WorkoutPlan.forDay(DayOfWeek.SATURDAY).isRest)
-        assertFalse(WorkoutPlan.forDay(DayOfWeek.MONDAY).isRest)
+        assertEquals(50, SamplePlan.week.forDay(DayOfWeek.THURSDAY).estimatedMinutes)
+        assertNull(SamplePlan.week.forDay(DayOfWeek.SUNDAY).estimatedMinutes)
+        assertTrue(SamplePlan.week.forDay(DayOfWeek.SATURDAY).isRest)
+        assertFalse(SamplePlan.week.forDay(DayOfWeek.MONDAY).isRest)
     }
 }

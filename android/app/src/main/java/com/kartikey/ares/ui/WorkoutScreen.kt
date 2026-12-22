@@ -71,14 +71,13 @@ import com.kartikey.ares.data.DayStatus
 import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.Target
+import com.kartikey.ares.data.WeeklyPlan
 import com.kartikey.ares.data.WorkoutLog
-import com.kartikey.ares.data.WorkoutPlan
 import com.kartikey.ares.data.completedSets
 import com.kartikey.ares.data.describeSets
 import com.kartikey.ares.data.previousSession
 import com.kartikey.ares.data.status
 import com.kartikey.ares.data.streak
-import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -100,14 +99,23 @@ internal object DayPages {
 /** Which set the details sheet is open for. */
 private data class SetRef(val date: LocalDate, val exercise: Exercise, val set: Int)
 
+/** A change to the weekly plan being made in a sheet. */
+private sealed interface PlanEdit {
+    /** Adding an exercise to [day] ([index] null), or editing the one at [index]. */
+    data class ExerciseAt(val day: DayOfWeek, val index: Int?) : PlanEdit
+
+    data class Name(val day: DayOfWeek) : PlanEdit
+}
+
 /**
  * @param insets the system bar insets plus the bottom navigation bar; the screen adds its own margins.
  */
 @Composable
-fun WorkoutScreen(state: UiState, log: WorkoutLog, insets: PaddingValues, actions: WorkoutActions) {
+fun WorkoutScreen(state: UiState, log: WorkoutLog, plan: WeeklyPlan, insets: PaddingValues, actions: WorkoutActions) {
     val pager = rememberPagerState(initialPage = DayPages.pageOf(state.selectedDate)) { DayPages.COUNT }
     val currentActions by rememberUpdatedState(actions)
     var sheetFor by remember { mutableStateOf<SetRef?>(null) }
+    var planEdit by remember { mutableStateOf<PlanEdit?>(null) }
 
     // Tapping a day, the week arrows or Today moves the pager...
     LaunchedEffect(state.selectedDate) {
@@ -141,7 +149,7 @@ fun WorkoutScreen(state: UiState, log: WorkoutLog, insets: PaddingValues, action
             Column(Modifier.padding(start = start, end = end, top = insets.calculateTopPadding() + 14.dp)) {
                 TopBar(streak = log.streak(state.today))
                 WeekHeader(state.weekDates, showToday = state.selectedDate != state.today, actions)
-                WeekStrip(state.weekDates, state.selectedDate, state.today, log, actions::selectDate)
+                WeekStrip(state.weekDates, state.selectedDate, state.today, log, plan, actions::selectDate)
             }
             HorizontalPager(
                 state = pager,
@@ -152,11 +160,14 @@ fun WorkoutScreen(state: UiState, log: WorkoutLog, insets: PaddingValues, action
                 val date = DayPages.dateOf(page)
                 DayPage(
                     date = date,
+                    plan = plan.forDay(date.dayOfWeek),
                     state = state,
                     log = log,
                     padding = PaddingValues(start = start, end = end, top = 6.dp, bottom = bottomInset + if (timing) 128.dp else 24.dp),
                     actions = actions,
                     onLongPress = { exercise, set -> sheetFor = SetRef(date, exercise, set) },
+                    onEditExercise = { index -> planEdit = PlanEdit.ExerciseAt(date.dayOfWeek, index) },
+                    onRenameDay = { planEdit = PlanEdit.Name(date.dayOfWeek) },
                 )
             }
         }
@@ -178,6 +189,41 @@ fun WorkoutScreen(state: UiState, log: WorkoutLog, insets: PaddingValues, action
             actions = actions,
             onDismiss = { sheetFor = null },
         )
+    }
+
+    when (val edit = planEdit) {
+        is PlanEdit.ExerciseAt -> AresSheet(onDismiss = { planEdit = null }) { close ->
+            val exercises = plan.forDay(edit.day).exercises
+            val existing = edit.index?.let { exercises.getOrNull(it) }
+            ExerciseEditor(
+                day = edit.day,
+                existing = existing,
+                takenNames = exercises.map { it.name }.toSet() - setOfNotNull(existing?.name),
+                onSave = { exercise ->
+                    actions.saveExercise(edit.day, edit.index, exercise)
+                    close()
+                },
+                onDelete = edit.index?.takeIf { existing != null }?.let { index ->
+                    {
+                        actions.deleteExercise(edit.day, index)
+                        close()
+                    }
+                },
+                onCancel = close,
+            )
+        }
+        is PlanEdit.Name -> AresSheet(onDismiss = { planEdit = null }) { close ->
+            DayNameEditor(
+                day = edit.day,
+                current = plan.forDay(edit.day).title,
+                onSave = { title ->
+                    actions.renameDay(edit.day, title)
+                    close()
+                },
+                onCancel = close,
+            )
+        }
+        null -> Unit
     }
 }
 
@@ -243,12 +289,13 @@ private fun WeekStrip(
     selected: LocalDate,
     today: LocalDate,
     log: WorkoutLog,
+    plan: WeeklyPlan,
     onSelect: (LocalDate) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         dates.forEach { date ->
             val isSelected = date == selected
-            val status = log.status(date)
+            val status = log.status(date, plan.forDay(date.dayOfWeek))
             val circle by animateColorAsState(if (isSelected) AresColors.Volt else Color.Transparent, label = "day")
             Column(
                 Modifier
@@ -306,22 +353,28 @@ private fun StatusDot(status: DayStatus) {
 @Composable
 private fun DayPage(
     date: LocalDate,
+    plan: DayPlan,
     state: UiState,
     log: WorkoutLog,
     padding: PaddingValues,
     actions: WorkoutActions,
     onLongPress: (Exercise, Int) -> Unit,
+    onEditExercise: (index: Int?) -> Unit,
+    onRenameDay: () -> Unit,
 ) {
-    val plan = WorkoutPlan.forDay(date.dayOfWeek)
     val canLog = state.canLog(date)
     val work = state.timer as? ActiveTimer.Work
     val day = log[date.toString()].orEmpty()
     val exercisesDone = plan.exercises.count { (day[it.name]?.size ?: 0) >= it.sets }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        item { Hero(date, state.today, plan, log.completedSets(date, plan)) }
+        item { Hero(date, state.today, plan, log.completedSets(date, plan), onRenameDay) }
+        if (plan.isRest) {
+            item { EmptyDay(date.dayOfWeek) { onEditExercise(null) } }
+            return@LazyColumn
+        }
         item { DayNotice(date, state, actions) }
-        item { SectionLabel(if (plan.isRest) "Today's goal" else "Exercises", trailing = "$exercisesDone/${plan.exercises.size} done") }
+        item { SectionLabel("Exercises", trailing = "$exercisesDone/${plan.exercises.size} done") }
         itemsIndexed(plan.exercises, key = { _, exercise -> exercise.name }) { index, exercise ->
             ExerciseCard(
                 number = index + 1,
@@ -332,14 +385,60 @@ private fun DayPage(
                 runningSet = work?.takeIf { it.date == date && it.exercise == exercise.name },
                 onTap = { set -> actions.tapSet(date, exercise, set) },
                 onLongPress = { set -> onLongPress(exercise, set) },
+                onEdit = { onEditExercise(index) },
             )
         }
+        item { AddExerciseButton { onEditExercise(null) } }
+    }
+}
+
+/** A day with nothing planned: say so, and offer to build it. */
+@Composable
+private fun EmptyDay(day: DayOfWeek, onAdd: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp).card().padding(horizontal = 20.dp, vertical = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(AresColors.Volt.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Icon(AresIcons.Dumbbell, contentDescription = null, tint = AresColors.Volt, modifier = Modifier.size(30.dp))
+        }
+        Text(
+            "Nothing planned for ${day.displayName()}",
+            style = AresType.Title.copy(fontSize = 18.sp),
+            color = AresColors.Text,
+            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+        )
+        Text(
+            "Add the exercises you do on ${day.displayName()}s. They repeat every week. Leave it empty for a rest day.",
+            style = AresType.Body,
+            color = AresColors.Muted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        AresButton("Add exercise", Modifier.padding(top = 18.dp).fillMaxWidth(), primary = true, onClick = onAdd)
+    }
+}
+
+@Composable
+private fun AddExerciseButton(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 5.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .border(1.5.dp, AresColors.Line, RoundedCornerShape(22.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AresIcons.Plus, contentDescription = null, tint = AresColors.Volt, modifier = Modifier.size(20.dp))
+        Text("Add exercise", style = AresType.Button, color = AresColors.Volt, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
 /** The day's banner: what you're training, how big the session is, and how far along you are. */
 @Composable
-private fun Hero(date: LocalDate, today: LocalDate, plan: DayPlan, setsDone: Int) {
+private fun Hero(date: LocalDate, today: LocalDate, plan: DayPlan, setsDone: Int, onRename: () -> Unit) {
     val focus = AresColors.focusColor(date.dayOfWeek)
     val fraction = if (plan.totalSets == 0) 0f else setsDone.toFloat() / plan.totalSets
     val percent = Math.round(fraction * 100)
@@ -356,7 +455,7 @@ private fun Hero(date: LocalDate, today: LocalDate, plan: DayPlan, setsDone: Int
             .background(Brush.linearGradient(listOf(focus, lerp(focus, AresColors.Background, 0.62f)))),
     ) {
         Icon(
-            if (plan.isRest) AresIcons.Timer else AresIcons.Dumbbell,
+            AresIcons.Dumbbell,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.09f),
             modifier = Modifier.align(Alignment.BottomEnd).offset(x = 44.dp, y = 40.dp).size(200.dp).rotate(-28f),
@@ -364,20 +463,36 @@ private fun Hero(date: LocalDate, today: LocalDate, plan: DayPlan, setsDone: Int
         Column(Modifier.padding(start = 20.dp, end = 18.dp, top = 18.dp, bottom = 20.dp)) {
             Text(dayLabel.uppercase(), style = AresType.Label, color = Color.White.copy(alpha = 0.78f))
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(plan.title.uppercase(), style = AresType.Hero, color = Color.White, modifier = Modifier.weight(1f).padding(end = 12.dp))
-                Ring(fraction, Color.White, Color.White.copy(alpha = 0.22f), size = 74.dp, width = 7.dp) {
-                    if (percent >= 100) {
-                        CheckMark(Color.White, Modifier.size(44.dp), strokeWidth = 4.dp)
-                    } else {
-                        Text("$percent%", style = AresType.Number.copy(fontSize = 21.sp), color = Color.White)
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = "Name ${date.dayOfWeek.displayName()}", role = Role.Button, onClick = onRename),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(plan.displayTitle.uppercase(), style = AresType.Hero, color = Color.White, modifier = Modifier.weight(1f, fill = false))
+                    Icon(
+                        AresIcons.Pencil,
+                        contentDescription = "Name ${date.dayOfWeek.displayName()}",
+                        tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).size(18.dp),
+                    )
+                }
+                if (!plan.isRest) {
+                    Ring(fraction, Color.White, Color.White.copy(alpha = 0.22f), size = 74.dp, width = 7.dp) {
+                        if (percent >= 100) {
+                            CheckMark(Color.White, Modifier.size(44.dp), strokeWidth = 4.dp)
+                        } else {
+                            Text("$percent%", style = AresType.Number.copy(fontSize = 21.sp), color = Color.White)
+                        }
                     }
                 }
             }
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                if (plan.isRest) {
-                    HeroStat("10K", "Steps")
-                    HeroStat("Active", "Recovery")
-                } else {
+            if (plan.isRest) {
+                Text("No exercises planned", style = AresType.Body, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 10.dp))
+            } else {
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     HeroStat("${plan.exercises.size}", "Exercises")
                     HeroStat("$setsDone/${plan.totalSets}", "Sets")
                     plan.estimatedMinutes?.let { HeroStat("~$it", "Min") }
@@ -440,6 +555,7 @@ private fun ExerciseCard(
     runningSet: ActiveTimer.Work?,
     onTap: (Int) -> Unit,
     onLongPress: (Int) -> Unit,
+    onEdit: () -> Unit,
 ) {
     val complete = sets.size >= exercise.sets
     val border by animateColorAsState(if (complete) AresColors.Volt.copy(alpha = 0.45f) else Color.Transparent, label = "card")
@@ -457,6 +573,14 @@ private fun ExerciseCard(
                 Text(exercise.name, style = AresType.Title, color = AresColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(exercise.goal(), style = AresType.Small, color = AresColors.Muted, modifier = Modifier.padding(top = 2.dp))
             }
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Edit ${exercise.name}", role = Role.Button, onClick = onEdit)
+                    .semantics { contentDescription = "Edit ${exercise.name}" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(AresIcons.Pencil, contentDescription = null, tint = AresColors.Faint, modifier = Modifier.size(18.dp)) }
         }
         if (lastTime != null) {
             Text(
@@ -468,18 +592,23 @@ private fun ExerciseCard(
                 modifier = Modifier.padding(top = 10.dp, start = 2.dp),
             )
         }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (set in 1..exercise.sets) {
-                SetChip(
-                    exercise = exercise,
-                    set = set,
-                    entry = sets[set],
-                    enabled = enabled,
-                    running = runningSet?.takeIf { it.set == set },
-                    onTap = { onTap(set) },
-                    onLongPress = if (exercise.hasDetails) ({ onLongPress(set) }) else null,
-                    modifier = Modifier.weight(1f),
-                )
+        // Up to five sets a row, so the buttons stay big enough to tap.
+        (1..exercise.sets).chunked(SETS_PER_ROW).forEach { row ->
+            Row(Modifier.padding(top = if (row.first() == 1) 12.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (set in row) {
+                    SetChip(
+                        exercise = exercise,
+                        set = set,
+                        entry = sets[set],
+                        enabled = enabled,
+                        running = runningSet?.takeIf { it.set == set },
+                        onTap = { onTap(set) },
+                        onLongPress = { onLongPress(set) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // Keep the last row's buttons the same width as the others.
+                if (exercise.sets > SETS_PER_ROW) repeat(SETS_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -498,11 +627,12 @@ private fun NumberBadge(number: Int, complete: Boolean) {
     }
 }
 
-/** "3 × 12 reps", "3 × 30 s hold", "10,000 steps". */
+private const val SETS_PER_ROW = 5
+
+/** "3 × 12 reps", "3 × 30 s". */
 private fun Exercise.goal(): String = when (val t = target) {
     is Target.Reps -> "$sets × ${t.count} reps"
-    is Target.Seconds -> "$sets × ${t.count} s hold"
-    is Target.Steps -> "${NumberFormat.getIntegerInstance().format(t.count)} steps"
+    is Target.Seconds -> "$sets × ${t.count} s"
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -514,7 +644,7 @@ private fun SetChip(
     enabled: Boolean,
     running: ActiveTimer.Work?,
     onTap: () -> Unit,
-    onLongPress: (() -> Unit)?,
+    onLongPress: () -> Unit,
     modifier: Modifier,
 ) {
     val done = entry != null
@@ -555,18 +685,14 @@ private fun SetChip(
                 role = Role.Checkbox,
                 onClick = onTap,
                 onLongClick = onLongPress,
-                onLongClickLabel = if (onLongPress != null) "Edit reps and band" else null,
+                onLongClickLabel = "Edit reps and band",
             )
             .semantics { contentDescription = setDescription(exercise, set, entry, running != null) },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                when {
-                    running != null -> "HOLD"
-                    exercise.target is Target.Steps -> "WALK"
-                    else -> "SET $set"
-                },
+                if (running != null) "HOLD" else "SET $set",
                 style = AresType.Label.copy(fontSize = 9.5.sp),
                 color = if (done) AresColors.OnVolt.copy(alpha = 0.6f) else AresColors.Faint,
             )
@@ -587,7 +713,6 @@ private fun SetChip(
 private fun setValue(exercise: Exercise, entry: SetEntry?): String = when (val target = exercise.target) {
     is Target.Reps -> "${entry?.reps ?: target.count}"
     is Target.Seconds -> "${entry?.seconds ?: target.count}s"
-    is Target.Steps -> if (entry != null) "Done" else "10K"
 }
 
 private fun setDescription(exercise: Exercise, set: Int, entry: SetEntry?, running: Boolean): String {

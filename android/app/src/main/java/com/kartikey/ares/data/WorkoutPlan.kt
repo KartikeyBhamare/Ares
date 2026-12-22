@@ -1,6 +1,7 @@
 package com.kartikey.ares.data
 
-import java.text.NumberFormat
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.DayOfWeek
 
 /** What one set of an exercise asks for. */
@@ -9,31 +10,38 @@ sealed interface Target {
 
     /** A timed hold or effort; tapping the set starts a countdown. */
     data class Seconds(val count: Int) : Target
-
-    /** The rest-day walk: a single tick, no details. */
-    data class Steps(val count: Int) : Target
 }
 
+/**
+ * One exercise in a day's plan. Its [name] is also the key its sets are saved under, so
+ * renaming an exercise starts a fresh history for it.
+ */
 data class Exercise(val name: String, val sets: Int, val target: Target) {
     /** The line shown under the exercise name, e.g. "3 × 12" or "3 × 30 s". */
     val prescription: String
         get() = when (target) {
             is Target.Reps -> "$sets × ${target.count}"
             is Target.Seconds -> "$sets × ${target.count} s"
-            is Target.Steps -> "${NumberFormat.getIntegerInstance().format(target.count)} steps"
         }
 
     val isTimed: Boolean get() = target is Target.Seconds
 
-    /** Whether sets can record reps or seconds and a band (everything but the walk). */
-    val hasDetails: Boolean get() = target !is Target.Steps
+    companion object {
+        const val MAX_SETS = 10
+        const val MAX_REPS = 100
+        const val MAX_SECONDS = 600
+    }
 }
 
-data class DayPlan(val title: String, val exercises: List<Exercise>) {
+/** What to do on one weekday. [title] is the person's own name for it, and may be blank. */
+data class DayPlan(val title: String = "", val exercises: List<Exercise> = emptyList()) {
     val totalSets: Int get() = exercises.sumOf { it.sets }
 
-    /** A rest day: just the walk. */
-    val isRest: Boolean get() = exercises.none { it.hasDetails }
+    /** Nothing planned: a rest day. */
+    val isRest: Boolean get() = exercises.isEmpty()
+
+    /** The name shown for the day: its title, or "Rest day" / "Workout" when it has none. */
+    val displayTitle: String get() = title.trim().ifEmpty { if (isRest) "Rest day" else "Workout" }
 
     /**
      * Roughly how long the workout takes: about 40 s per set of reps, the hold time for timed
@@ -46,102 +54,85 @@ data class DayPlan(val title: String, val exercises: List<Exercise>) {
                 val work = when (val target = exercise.target) {
                     is Target.Reps -> 40
                     is Target.Seconds -> target.count
-                    is Target.Steps -> 0
                 }
-                exercise.sets * (work + WorkoutPlan.REST_SECONDS)
+                exercise.sets * (work + WeeklyPlan.REST_SECONDS)
             }
             return maxOf(5, Math.round(seconds / 300.0).toInt() * 5)
         }
 }
 
+/** The person's own weekly programme: one [DayPlan] per weekday, repeated every week. */
+data class WeeklyPlan(val days: Map<DayOfWeek, DayPlan> = emptyMap()) {
+    fun forDay(day: DayOfWeek): DayPlan = days[day] ?: DayPlan()
+
+    fun withDay(day: DayOfWeek, plan: DayPlan): WeeklyPlan = copy(days = days + (day to plan))
+
+    /** Nothing planned on any day. */
+    val isEmpty: Boolean get() = days.values.all { it.isRest && it.title.isBlank() }
+
+    companion object {
+        /** Rest between sets, in seconds. */
+        const val REST_SECONDS = 60
+    }
+}
+
 /**
- * The weekly programme. Exercise names are also the keys workouts are saved under,
- * so renaming one starts a fresh history for it.
+ * The saved form of a [WeeklyPlan], used for the file on the phone and, as plain maps, for
+ * Firestore: `{"monday": {"title": "Push", "exercises": [{"name": "Push-ups", "sets": 3,
+ * "reps": 12}, {"name": "Plank", "sets": 3, "seconds": 30}]}}`.
  */
-object WorkoutPlan {
-    const val WALK = "Walk 10K Steps"
+object PlanJson {
+    fun toMap(plan: WeeklyPlan): Map<String, Any> = plan.days
+        .filterValues { !it.isRest || it.title.isNotBlank() }
+        .entries.associate { (day, dayPlan) ->
+            day.name.lowercase() to mapOf(
+                "title" to dayPlan.title,
+                "exercises" to dayPlan.exercises.map { exercise ->
+                    buildMap {
+                        put("name", exercise.name)
+                        put("sets", exercise.sets)
+                        when (val target = exercise.target) {
+                            is Target.Reps -> put("reps", target.count)
+                            is Target.Seconds -> put("seconds", target.count)
+                        }
+                    }
+                },
+            )
+        }
 
-    /** Rest between sets, in seconds. */
-    const val REST_SECONDS = 60
+    /** Reads what [toMap] wrote. Anything it can't make sense of is skipped. */
+    fun fromMap(map: Map<*, *>?): WeeklyPlan {
+        if (map == null) return WeeklyPlan()
+        val days = DayOfWeek.entries.mapNotNull { day ->
+            val fields = map[day.name.lowercase()] as? Map<*, *> ?: return@mapNotNull null
+            val exercises = (fields["exercises"] as? List<*>).orEmpty().mapNotNull { item ->
+                val e = item as? Map<*, *> ?: return@mapNotNull null
+                val name = (e["name"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val sets = (e["sets"] as? Number)?.toInt()?.coerceIn(1, Exercise.MAX_SETS) ?: return@mapNotNull null
+                val reps = (e["reps"] as? Number)?.toInt()
+                val seconds = (e["seconds"] as? Number)?.toInt()
+                val target = when {
+                    seconds != null -> Target.Seconds(seconds.coerceIn(1, Exercise.MAX_SECONDS))
+                    reps != null -> Target.Reps(reps.coerceIn(1, Exercise.MAX_REPS))
+                    else -> return@mapNotNull null
+                }
+                Exercise(name, sets, target)
+            }.distinctBy { it.name }
+            day to DayPlan((fields["title"] as? String).orEmpty(), exercises)
+        }
+        return WeeklyPlan(days.toMap())
+    }
 
-    private fun reps(vararg names: String) = names.map { Exercise(it, 3, Target.Reps(12)) }
+    fun format(plan: WeeklyPlan): String = JSONObject(toMap(plan)).toString()
 
-    private fun timed(name: String) = Exercise(name, 3, Target.Seconds(30))
+    fun parse(json: String): WeeklyPlan = fromMap(JSONObject(json).toPlainMap())
 
-    private val restDay = DayPlan("Rest Day", listOf(Exercise(WALK, 1, Target.Steps(10_000))))
+    private fun JSONObject.toPlainMap(): Map<String, Any?> = keys().asSequence().associateWith { plain(opt(it)) }
 
-    private val days: Map<DayOfWeek, DayPlan> = mapOf(
-        DayOfWeek.MONDAY to DayPlan(
-            "Push + Core",
-            reps(
-                "Resistance Band Chest Press",
-                "Resistance Band Fly",
-                "Push-ups",
-                "Band Shoulder Press",
-                "Band Lateral Raise",
-                "Band Triceps Pushdown",
-                "Overhead Band Triceps Extension",
-                "Reverse Crunch",
-            ) + timed("Plank"),
-        ),
-        DayOfWeek.TUESDAY to DayPlan(
-            "Pull + Core",
-            reps(
-                "Resistance Band Lat Pulldown",
-                "Band Row",
-                "Band Straight-Arm Pulldown",
-                "Band Face Pull",
-                "Band Reverse Fly",
-                "Band Biceps Curl",
-                "Band Hammer Curl",
-                "Dead Bug",
-                "Bicycle Crunch",
-            ),
-        ),
-        DayOfWeek.WEDNESDAY to DayPlan(
-            "Legs + Core",
-            reps(
-                "Band Squat",
-                "Bulgarian Split Squat",
-                "Band Reverse Lunge",
-                "Band Romanian Deadlift",
-                "Band Glute Bridge",
-                "Standing Calf Raise",
-                "Leg Raise",
-            ) + timed("Plank") + timed("Mountain Climbers"),
-        ),
-        DayOfWeek.THURSDAY to DayPlan(
-            "Full Body + Core",
-            reps(
-                "Band Squat",
-                "Band Chest Press",
-                "Band Lat Pulldown",
-                "Band Romanian Deadlift",
-                "Band Shoulder Press",
-                "Band Biceps Curl",
-                "Band Triceps Pushdown",
-                "Reverse Crunch",
-                "Russian Twist",
-            ) + timed("Plank"),
-        ),
-        DayOfWeek.FRIDAY to DayPlan(
-            "Full Body + Core",
-            reps(
-                "Bulgarian Split Squat",
-                "Band Chest Press / Push-ups",
-                "Band Row",
-                "Band RDL",
-                "Band Lateral Raise",
-                "Band Face Pull",
-                "Band Hammer Curl",
-                "Overhead Band Triceps Extension",
-                "Leg Raise",
-                "Dead Bug",
-            ),
-        ),
-        DayOfWeek.SATURDAY to restDay,
-        DayOfWeek.SUNDAY to restDay,
-    )
-
-    fun forDay(day: DayOfWeek): DayPlan = days.getValue(day)
+    private fun plain(value: Any?): Any? = when (value) {
+        is JSONObject -> value.toPlainMap()
+        is JSONArray -> (0 until value.length()).map { plain(value.opt(it)) }
+        JSONObject.NULL -> null
+        else -> value
+    }
 }

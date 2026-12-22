@@ -3,7 +3,6 @@ package com.kartikey.ares
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import android.net.Uri
 import android.os.SystemClock
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -12,18 +11,17 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.kartikey.ares.data.AuthRepository
+import com.kartikey.ares.data.DayPlan
 import com.kartikey.ares.data.DayStatus
 import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.FirestoreWorkoutStore
-import com.kartikey.ares.data.LegacyHistory
 import com.kartikey.ares.data.LocalWorkoutStore
-import com.kartikey.ares.data.OldAppStorage
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.SignInException
 import com.kartikey.ares.data.Target
 import com.kartikey.ares.data.Week
+import com.kartikey.ares.data.WeeklyPlan
 import com.kartikey.ares.data.WorkoutLog
-import com.kartikey.ares.data.WorkoutPlan
 import com.kartikey.ares.data.WorkoutStore
 import com.kartikey.ares.data.isDone
 import com.kartikey.ares.data.previousEntry
@@ -53,9 +51,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 sealed interface AuthState {
@@ -129,6 +127,13 @@ interface WorkoutActions {
     fun stopTimer() {}
     fun finishWorkEarly() {}
     fun dismissCelebration() {}
+
+    // Building the weekly plan. Changes apply to that weekday every week.
+
+    /** Adds [exercise] to [day]'s plan, or replaces the one at [index]. */
+    fun saveExercise(day: DayOfWeek, index: Int?, exercise: Exercise) {}
+    fun deleteExercise(day: DayOfWeek, index: Int) {}
+    fun renameDay(day: DayOfWeek, title: String) {}
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -198,6 +203,18 @@ class AresViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val currentLog: WorkoutLog get() = log.value.orEmpty()
+
+    /** The person's weekly plan; null until it has loaded. */
+    val plan: StateFlow<WeeklyPlan?> = active
+        .flatMapLatest { a ->
+            a?.store?.plan?.catch { e ->
+                messageChannel.trySend("Couldn't load your plan: ${e.message}")
+                emit(WeeklyPlan())
+            } ?: flowOf(WeeklyPlan())
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val currentPlan: WeeklyPlan get() = plan.value ?: WeeklyPlan()
 
     private val _ui = MutableStateFlow(today().let { UiState(today = it, selectedDate = it) })
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -287,23 +304,47 @@ class AresViewModel(
         target.save(date, exercise.name, set, entry)
 
         val state = _ui.value
-        val plan = WorkoutPlan.forDay(date.dayOfWeek)
-        val finishedDay = before.status(date, plan) != DayStatus.Complete && after.status(date, plan) == DayStatus.Complete
+        val plan = currentPlan.forDay(date.dayOfWeek)
+        val finishedDay = !plan.isRest &&
+            before.status(date, plan) != DayStatus.Complete && after.status(date, plan) == DayStatus.Complete
         when {
             date != state.today -> if (!quiet) haptics.tick()
             finishedDay -> {
                 setTimer(null)
                 haptics.celebrate()
-                _ui.update { it.copy(celebration = Celebration(plan.title, plan.totalSets, after.streak(date))) }
+                _ui.update { it.copy(celebration = Celebration(plan.displayTitle, plan.totalSets, after.streak(date))) }
             }
             else -> {
                 if (!quiet) haptics.tick()
-                if (exercise.hasDetails) startRest()
+                startRest()
             }
         }
     }
 
     override fun dismissCelebration() = _ui.update { it.copy(celebration = null) }
+
+    // The weekly plan
+
+    override fun saveExercise(day: DayOfWeek, index: Int?, exercise: Exercise) {
+        val name = exercise.name.trim()
+        if (name.isEmpty()) return
+        updateDay(day) { plan ->
+            val list = plan.exercises.toMutableList()
+            if (index != null && index in list.indices) list[index] = exercise.copy(name = name) else list += exercise.copy(name = name)
+            plan.copy(exercises = list.distinctBy { it.name })
+        }
+    }
+
+    override fun deleteExercise(day: DayOfWeek, index: Int) =
+        updateDay(day) { plan -> plan.copy(exercises = plan.exercises.filterIndexed { i, _ -> i != index }) }
+
+    override fun renameDay(day: DayOfWeek, title: String) = updateDay(day) { it.copy(title = title.trim()) }
+
+    private fun updateDay(day: DayOfWeek, change: (DayPlan) -> DayPlan) {
+        val target = store ?: return
+        val plan = currentPlan
+        target.savePlan(plan.withDay(day, change(plan.forDay(day))))
+    }
 
     // Timers
 
@@ -315,7 +356,7 @@ class AresViewModel(
 
     private fun startRest() {
         val start = now()
-        setTimer(ActiveTimer.Rest(start, start + WorkoutPlan.REST_SECONDS * 1000L))
+        setTimer(ActiveTimer.Rest(start, start + WeeklyPlan.REST_SECONDS * 1000L))
     }
 
     private fun setTimer(timer: ActiveTimer?) {
@@ -356,7 +397,7 @@ class AresViewModel(
 
     private fun completeWork(work: ActiveTimer.Work, seconds: Int, alert: Boolean) {
         setTimer(null)
-        val exercise = WorkoutPlan.forDay(work.date.dayOfWeek).exercises.firstOrNull { it.name == work.exercise } ?: return
+        val exercise = currentPlan.forDay(work.date.dayOfWeek).exercises.firstOrNull { it.name == work.exercise } ?: return
         if (alert) haptics.timerDone()
         val band = currentLog.previousEntry(work.exercise, work.date, work.set)?.band
         logSet(work.date, exercise, work.set, SetEntry(seconds = seconds, band = band), quiet = alert)
@@ -389,46 +430,20 @@ class AresViewModel(
         }
     }
 
-    // Bringing in history
+    // History
 
-    /** Imports a backup file saved from the old web version of Ares. */
-    fun importFromFile(uri: Uri) {
+    /** Deletes every logged workout, on this phone or in the account. The plan stays. */
+    fun deleteHistory() {
         val target = store ?: return
-        viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-            }
-            val log = text?.let { runCatching { LegacyHistory.parse(it) }.getOrNull() }
-            messageChannel.send(
-                when {
-                    log == null -> "That file isn't an Ares backup."
-                    log.isEmpty() -> "No completed sets in that file."
-                    else -> "Imported ${target.import(log)} sets from ${log.size} days."
-                },
-            )
-        }
+        setTimer(null)
+        _ui.update { it.copy(editingDate = null, celebration = null) }
+        target.deleteHistory()
+        messageChannel.trySend("Workout history deleted.")
     }
 
     private suspend fun onStoreReady(active: ActiveStore) {
-        importFromOldApp(active.store)
         val key = active.key
         if (key is StoreKey.Cloud) uploadLocalData(active.store, key.uid)
-    }
-
-    /**
-     * Once per phone: if this app was installed over the old web-based Ares, copy the
-     * history it saved into the current store.
-     */
-    private suspend fun importFromOldApp(target: WorkoutStore) {
-        if (prefs.getBoolean(PREF_OLD_APP_CHECKED, false)) return
-        val raw = OldAppStorage.read(getApplication())
-        val log = raw?.let { runCatching { LegacyHistory.parse(it) }.getOrNull() }
-        if (!log.isNullOrEmpty()) {
-            messageChannel.send("Moved ${target.import(log)} sets from the old Ares app.")
-        }
-        prefs.edit { putBoolean(PREF_OLD_APP_CHECKED, true) }
     }
 
     /** The first time an account is used on this phone, copy what was saved here into it. */
@@ -439,6 +454,8 @@ class AresViewModel(
         if (local.isNotEmpty()) {
             messageChannel.send("Moved ${cloud.import(local)} sets saved on this phone into your account.")
         }
+        val localPlan = localStore.plan.first()
+        if (!localPlan.isEmpty && cloud.plan.first().isEmpty) cloud.savePlan(localPlan)
         prefs.edit { putStringSet(PREF_UPLOADED_TO, done + uid) }
     }
 
@@ -447,7 +464,6 @@ class AresViewModel(
     }
 
     private companion object {
-        const val PREF_OLD_APP_CHECKED = "oldAppHistoryChecked"
         const val PREF_UPLOADED_TO = "localDataUploadedTo"
     }
 }

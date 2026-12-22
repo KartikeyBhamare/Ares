@@ -2,8 +2,6 @@ package com.kartikey.ares.ui
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -53,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kartikey.ares.AresViewModel
 import com.kartikey.ares.AuthState
 import com.kartikey.ares.Screen
+import com.kartikey.ares.data.WeeklyPlan
 import kotlinx.coroutines.launch
 
 /** Height of the bottom tab bar, above the system navigation bar. */
@@ -63,6 +62,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     val state by vm.ui.collectAsStateWithLifecycle()
     val log by vm.log.collectAsStateWithLifecycle()
+    val plan by vm.plan.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -71,10 +71,6 @@ fun AresApp(vm: AresViewModel = viewModel()) {
     LifecycleResumeEffect(Unit) {
         vm.refreshToday()
         onPauseOrDispose { }
-    }
-
-    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importFromFile(uri)
     }
 
     Scaffold(containerColor = AresColors.Background, contentWindowInsets = WindowInsets(0.dp)) { _ ->
@@ -103,11 +99,12 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                     )
                     AuthState.Local, is AuthState.SignedIn -> Crossfade(state.screen, label = "tab") { screen ->
                         when (screen) {
-                            Screen.Workout -> WorkoutScreen(state = state, log = log.orEmpty(), insets = insets(TabBarHeight), actions = vm)
+                            Screen.Workout -> WorkoutScreen(state = state, log = log.orEmpty(), plan = plan ?: WeeklyPlan(), insets = insets(TabBarHeight), actions = vm)
                             Screen.Progress -> {
                                 BackHandler(onBack = vm::showWorkout)
                                 ProgressScreen(
                                     log = log,
+                                    plan = plan ?: WeeklyPlan(),
                                     today = state.today,
                                     account = if (a is AuthState.SignedIn) {
                                         Account.Google(listOfNotNull(a.name, a.email).joinToString(" · ").ifEmpty { "Signed in" })
@@ -115,7 +112,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                                         Account.ThisPhone
                                     },
                                     insets = insets(TabBarHeight),
-                                    onImport = { pickBackup.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                    onDeleteHistory = vm::deleteHistory,
                                     onSignOut = vm::signOut,
                                 )
                             }

@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import java.time.LocalDate
 
 /**
- * Workouts in Firestore at `users/{uid}/days/{yyyy-MM-dd}`:
+ * The weekly plan in Firestore at `users/{uid}/plan/weekly` (`{ days: <PlanJson map>,
+ * updatedAt }`), and workouts at `users/{uid}/days/{yyyy-MM-dd}`:
  *
  * ```
  * { date: "2026-12-18",
@@ -27,7 +28,9 @@ class FirestoreWorkoutStore(
     private val onError: (Exception) -> Unit,
 ) : WorkoutStore {
 
-    private val days = db.collection("users").document(uid).collection("days")
+    private val user = db.collection("users").document(uid)
+    private val days = user.collection("days")
+    private val planDoc = user.collection("plan").document("weekly")
 
     override val log: Flow<WorkoutLog> = callbackFlow {
         // Includes this phone's unsynced changes, so the screen updates at once.
@@ -39,6 +42,35 @@ class FirestoreWorkoutStore(
             }
         }
         awaitClose { registration.remove() }
+    }
+
+    override val plan: Flow<WeeklyPlan> = callbackFlow {
+        val registration = planDoc.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+            } else if (snapshot != null) {
+                trySend(PlanJson.fromMap(snapshot.get("days") as? Map<*, *>))
+            }
+        }
+        awaitClose { registration.remove() }
+    }
+
+    override fun savePlan(plan: WeeklyPlan) {
+        planDoc.set(mapOf("days" to PlanJson.toMap(plan), "updatedAt" to FieldValue.serverTimestamp()))
+            .addOnFailureListener(onError)
+    }
+
+    override fun deleteHistory() {
+        days.get()
+            .addOnSuccessListener { snapshot ->
+                // A Firestore batch holds at most 500 writes.
+                snapshot.documents.chunked(400).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it.reference) }
+                    batch.commit().addOnFailureListener(onError)
+                }
+            }
+            .addOnFailureListener(onError)
     }
 
     override fun save(date: LocalDate, exercise: String, set: Int, entry: SetEntry?) {

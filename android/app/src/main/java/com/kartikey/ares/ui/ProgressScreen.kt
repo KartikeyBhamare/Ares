@@ -1,6 +1,7 @@
 package com.kartikey.ares.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +22,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.kartikey.ares.data.DayStatus
 import com.kartikey.ares.data.HistoryDay
 import com.kartikey.ares.data.Week
+import com.kartikey.ares.data.WeeklyPlan
 import com.kartikey.ares.data.WorkoutLog
-import com.kartikey.ares.data.WorkoutPlan
 import com.kartikey.ares.data.activeDays
 import com.kartikey.ares.data.bestStreak
 import com.kartikey.ares.data.completedSets
@@ -71,10 +77,11 @@ sealed interface Account {
 @Composable
 fun ProgressScreen(
     log: WorkoutLog?,
+    plan: WeeklyPlan,
     today: LocalDate,
     account: Account,
     insets: PaddingValues,
-    onImport: () -> Unit,
+    onDeleteHistory: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val direction = LocalLayoutDirection.current
@@ -84,7 +91,7 @@ fun ProgressScreen(
         top = insets.calculateTopPadding() + 18.dp,
         bottom = insets.calculateBottomPadding() + 24.dp,
     )
-    val days = log?.history()
+    val days = log?.history(plan)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             Text("YOUR TRAINING", style = AresType.Label, color = AresColors.Muted, modifier = Modifier.padding(start = 2.dp))
@@ -94,16 +101,16 @@ fun ProgressScreen(
             item { Note("Loading…") }
         } else {
             item { Stats(log, today) }
-            item { ThisWeek(log, today) }
-            item { Consistency(log, today) }
+            item { ThisWeek(log, plan, today) }
+            item { Consistency(log, plan, today) }
             item { SectionLabel("Recent workouts", trailing = days?.size?.let { "$it day${if (it == 1) "" else "s"}" }) }
             if (days.isNullOrEmpty()) {
                 item { EmptyHistory() }
             } else {
-                items(days, key = { it.date.toString() }) { HistoryCard(it) }
+                items(days, key = { it.date.toString() }) { HistoryCard(it, plan) }
             }
         }
-        item { AccountCard(account, onImport, onSignOut) }
+        item { AccountCard(account, hasHistory = !days.isNullOrEmpty(), onDeleteHistory, onSignOut) }
     }
 }
 
@@ -134,17 +141,17 @@ private fun StatTile(icon: ImageVector, tint: Color, value: String, label: Strin
 
 /** A bar per day of this week, filled by how much of that day's plan was done. */
 @Composable
-private fun ThisWeek(log: WorkoutLog, today: LocalDate) {
+private fun ThisWeek(log: WorkoutLog, plan: WeeklyPlan, today: LocalDate) {
     val dates = Week.datesOf(today)
-    val complete = dates.count { log.status(it) == DayStatus.Complete }
+    val complete = dates.count { log.status(it, plan.forDay(it.dayOfWeek)) == DayStatus.Complete }
     SectionLabel("This week", trailing = "$complete/7 days complete")
     Row(
         Modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         dates.forEach { date ->
-            val plan = WorkoutPlan.forDay(date.dayOfWeek)
-            val fraction = if (plan.totalSets == 0) 0f else log.completedSets(date, plan).toFloat() / plan.totalSets
+            val dayPlan = plan.forDay(date.dayOfWeek)
+            val fraction = if (dayPlan.totalSets == 0) 0f else log.completedSets(date, dayPlan).toFloat() / dayPlan.totalSets
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(10.dp)).background(AresColors.Surface2),
@@ -173,7 +180,7 @@ private fun ThisWeek(log: WorkoutLog, today: LocalDate) {
 
 /** The last 12 weeks, a column per week, a square per day. */
 @Composable
-private fun Consistency(log: WorkoutLog, today: LocalDate) {
+private fun Consistency(log: WorkoutLog, plan: WeeklyPlan, today: LocalDate) {
     val firstMonday = Week.mondayOf(today).minusWeeks(11)
     SectionLabel("Last 12 weeks")
     Column(Modifier.fillMaxWidth().card().padding(14.dp)) {
@@ -184,7 +191,7 @@ private fun Consistency(log: WorkoutLog, today: LocalDate) {
                         val date = firstMonday.plusWeeks(week).plusDays(day)
                         val color = when {
                             date > today -> Color.Transparent
-                            else -> when (log.status(date)) {
+                            else -> when (log.status(date, plan.forDay(date.dayOfWeek))) {
                                 DayStatus.Complete -> AresColors.Volt
                                 DayStatus.Partial -> AresColors.Volt.copy(alpha = 0.4f)
                                 DayStatus.None -> AresColors.Surface2
@@ -212,8 +219,8 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 @Composable
-private fun HistoryCard(day: HistoryDay) {
-    val plan = WorkoutPlan.forDay(day.date.dayOfWeek)
+private fun HistoryCard(day: HistoryDay, plan: WeeklyPlan) {
+    val title = plan.forDay(day.date.dayOfWeek).title.ifBlank { "Workout" }
     val sets = day.exercises.sumOf { it.sets }
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).card().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +232,7 @@ private fun HistoryCard(day: HistoryDay) {
                 Text(day.date.shortMonth().uppercase(), style = AresType.Label.copy(fontSize = 10.sp), color = AresColors.focusColor(day.date.dayOfWeek))
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(plan.title, style = AresType.Title, color = AresColors.Text)
+                Text(title, style = AresType.Title, color = AresColors.Text)
                 Text(
                     "${day.date.dayOfWeek.displayName()} · $sets set${if (sets == 1) "" else "s"}",
                     style = AresType.Small,
@@ -270,7 +277,8 @@ private fun EmptyHistory() {
 }
 
 @Composable
-private fun AccountCard(account: Account, onImport: () -> Unit, onSignOut: () -> Unit) {
+private fun AccountCard(account: Account, hasHistory: Boolean, onDeleteHistory: () -> Unit, onSignOut: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
     SectionLabel("Account")
     Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,9 +307,50 @@ private fun AccountCard(account: Account, onImport: () -> Unit, onSignOut: () ->
             }
         }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AresButton("Import old history", Modifier.weight(1f), onClick = onImport)
+            if (hasHistory) AresButton("Delete history", Modifier.weight(1f)) { confirming = true }
             if (account is Account.Google) AresButton("Sign out", Modifier.weight(1f), onClick = onSignOut)
         }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            containerColor = AresColors.Surface,
+            title = { Text("Delete all workouts?", style = AresType.Title.copy(fontSize = 20.sp), color = AresColors.Text) },
+            text = {
+                Text(
+                    "Every set you've logged is deleted" +
+                        (if (account is Account.Google) ", on this phone and in your account" else "") +
+                        ". Your weekly plan stays. This can't be undone.",
+                    style = AresType.Body,
+                    color = AresColors.Muted,
+                )
+            },
+            confirmButton = {
+                Text(
+                    "Delete",
+                    style = AresType.Button,
+                    color = AresColors.Error,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                            confirming = false
+                            onDeleteHistory()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            },
+            dismissButton = {
+                Text(
+                    "Cancel",
+                    style = AresType.Button,
+                    color = AresColors.Text,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { confirming = false }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            },
+        )
     }
 }
 

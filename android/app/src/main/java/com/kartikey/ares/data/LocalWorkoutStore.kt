@@ -11,8 +11,8 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * Keeps workouts in a JSON file on this phone. Used until Firebase is set up; the first
- * sign-in afterwards copies everything here into the account.
+ * Keeps workouts in a JSON file on this phone, and the weekly plan in [planFile]. Used until
+ * Firebase is set up; the first sign-in afterwards copies everything here into the account.
  *
  * All reads and writes run one at a time on [io], so it must not run tasks in parallel.
  */
@@ -20,15 +20,29 @@ class LocalWorkoutStore(
     private val file: File,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    private val planFile: File = File(file.parentFile, "plan.json"),
 ) : WorkoutStore {
 
     private val state = MutableStateFlow<WorkoutLog?>(null)
+    private val planState = MutableStateFlow<WeeklyPlan?>(null)
 
     override val log: Flow<WorkoutLog> = state.filterNotNull()
 
+    override val plan: Flow<WeeklyPlan> = planState.filterNotNull()
+
     init {
-        scope.launch(io) { state.value = read() }
+        scope.launch(io) {
+            state.value = read()
+            planState.value = readPlan()
+        }
     }
+
+    override fun savePlan(plan: WeeklyPlan) {
+        planState.value = plan
+        scope.launch(io) { writeAtomically(planFile, PlanJson.format(plan)) }
+    }
+
+    override fun deleteHistory() = update { emptyMap() }
 
     override fun save(date: LocalDate, exercise: String, set: Int, entry: SetEntry?) =
         update { it.with(date, exercise, set, entry) }
@@ -49,12 +63,17 @@ class LocalWorkoutStore(
     private fun read(): WorkoutLog =
         runCatching { if (file.exists()) LogJson.parse(file.readText()) else emptyMap() }.getOrElse { emptyMap() }
 
-    private fun write(log: WorkoutLog) {
-        // Write to a temporary file first so a crash mid-write can't leave a broken file.
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(LogJson.format(log))
-        if (!temp.renameTo(file)) {
-            file.writeText(temp.readText())
+    private fun readPlan(): WeeklyPlan =
+        runCatching { if (planFile.exists()) PlanJson.parse(planFile.readText()) else WeeklyPlan() }.getOrElse { WeeklyPlan() }
+
+    private fun write(log: WorkoutLog) = writeAtomically(file, LogJson.format(log))
+
+    /** Writes to a temporary file first, so a crash mid-write can't leave a broken file. */
+    private fun writeAtomically(target: File, text: String) {
+        val temp = File(target.parentFile, target.name + ".tmp")
+        temp.writeText(text)
+        if (!temp.renameTo(target)) {
+            target.writeText(temp.readText())
             temp.delete()
         }
     }

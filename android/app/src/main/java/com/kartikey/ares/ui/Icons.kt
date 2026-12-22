@@ -19,6 +19,7 @@ object AresIcons {
     val Clock: ImageVector = stroked("Clock", "M12,3.5A8.5,8.5 0 1 1 11.99,3.5Z M12,7.5V12L15,14")
     val Timer: ImageVector = stroked("Timer", "M12,5.5A7.5,7.5 0 1 1 11.99,5.5Z M12,9V13 M9.5,2.5H14.5")
     val Plus: ImageVector = stroked("Plus", "M12,5V19 M5,12H19")
+    val Pencil: ImageVector = stroked("Pencil", "M4.5,19.5L5.2,15.6L15.6,5.2a2.1,2.1 0 0 1 3,0l0.2,0.2a2.1,2.1 0 0 1 0,3L8.4,18.8Z M13.6,7.2L16.8,10.4")
     val Phone: ImageVector = stroked("Phone", "M9,2.5h6a2.5,2.5 0 0 1 2.5,2.5v14a2.5,2.5 0 0 1 -2.5,2.5h-6a2.5,2.5 0 0 1 -2.5,-2.5v-14a2.5,2.5 0 0 1 2.5,-2.5Z M10.5,18.5H13.5")
 
     /** The Ares mark from the app icon (res/drawable/ic_launcher_foreground.xml). */

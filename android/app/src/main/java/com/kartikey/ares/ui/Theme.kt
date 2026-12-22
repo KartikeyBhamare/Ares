@@ -88,7 +88,9 @@ private val typography = Typography().run {
         titleLarge = titleLarge.body(),
         titleMedium = titleMedium.body(),
         titleSmall = titleSmall.body(),
-        bodyLarge = AresType.Body,
+        // Material blends these slots into each other (a text field's label shrinks from
+        // bodyLarge to bodySmall), which fails if their units differ, so keep Material's sizes.
+        bodyLarge = bodyLarge.body().copy(fontSize = AresType.Body.fontSize),
         bodyMedium = bodyMedium.body(),
         bodySmall = bodySmall.body(),
         labelLarge = labelLarge.body(),

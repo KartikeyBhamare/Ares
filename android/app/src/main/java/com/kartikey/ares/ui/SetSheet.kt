@@ -169,43 +169,44 @@ internal fun SetDetails(
 }
 
 @Composable
-private fun Eyebrow(text: String, modifier: Modifier = Modifier) {
+internal fun Eyebrow(text: String, modifier: Modifier = Modifier) {
     Text(text, style = AresType.Label, color = AresColors.Muted, modifier = modifier)
 }
 
+/** A number with − and + buttons. [compact] makes it fit half the sheet's width. */
 @Composable
-private fun Stepper(value: Int, step: Int, unit: String, onChange: (Int) -> Unit) {
+internal fun Stepper(value: Int, step: Int, unit: String, modifier: Modifier = Modifier, compact: Boolean = false, onChange: (Int) -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(if (compact) 16.dp else 20.dp))
             .background(AresColors.Surface2)
-            .padding(8.dp),
+            .padding(if (compact) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton("−", "Fewer $unit", primary = false) { onChange(value - step) }
+        StepButton("−", "Fewer $unit", primary = false, compact) { onChange(value - step) }
         Text(
             "$value",
-            style = AresType.Headline.copy(fontSize = 44.sp),
+            style = AresType.Headline.copy(fontSize = if (compact) 30.sp else 44.sp),
             color = AresColors.Text,
             modifier = Modifier.weight(1f).semantics { contentDescription = "$value $unit" },
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        StepButton("+", "More $unit", primary = true) { onChange(value + step) }
+        StepButton("+", "More $unit", primary = true, compact) { onChange(value + step) }
     }
 }
 
 @Composable
-private fun StepButton(symbol: String, label: String, primary: Boolean, onClick: () -> Unit) {
+private fun StepButton(symbol: String, label: String, primary: Boolean, compact: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(54.dp)
-            .clip(RoundedCornerShape(15.dp))
+            .size(if (compact) 42.dp else 54.dp)
+            .clip(RoundedCornerShape(if (compact) 12.dp else 15.dp))
             .background(if (primary) AresColors.Volt else AresColors.Surface)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Text(symbol, color = if (primary) AresColors.OnVolt else AresColors.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(symbol, color = if (primary) AresColors.OnVolt else AresColors.Text, fontSize = if (compact) 22.sp else 26.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
