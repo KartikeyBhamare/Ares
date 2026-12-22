@@ -160,7 +160,7 @@ private fun Write(
     AresButton("Paste Claude's reply", Modifier.padding(top = 8.dp).fillMaxWidth(), onClick = onPasteClaude)
     Text(
         if (asked) {
-            "In Claude, send the message. Then tap Copy under Claude's reply and come back: Ares picks the plan up from there."
+            "In Claude, send the message. When Claude answers, share its reply to Ares, or copy it and come back."
         } else {
             "Ask Claude opens your Claude app with your week. After Claude answers, copy its reply and come back to Ares."
         },

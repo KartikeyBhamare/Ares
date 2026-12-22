@@ -484,6 +484,16 @@ class AresViewModel(
         return next is PlanBuilderState.Review
     }
 
+    /**
+     * Claude's reply shared straight to Ares from the Claude app (Share, then Ares): opens the plan
+     * builder on it, showing the plan to check, or why it isn't one.
+     */
+    fun receiveSharedReply(reply: String) {
+        val text = _ui.value.planBuilder?.text.orEmpty()
+        _ui.update { it.copy(planBuilder = PlanBuilderState.Writing(text)) }
+        useClaudeReply(reply)
+    }
+
     /** Back from the review to the text, to change it and try again. */
     fun editPlanText() = _ui.update { state ->
         val builder = state.planBuilder as? PlanBuilderState.Review ?: return@update state

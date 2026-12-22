@@ -13,7 +13,8 @@ phone; anything already on the phone is uploaded the first time you sign in.
   push-ups 3x12, plank 3x30s ...") or describe what you want ("bands only, 3 days a week") and
   tap **Ask Claude**. Ares hands it to the Claude app with instructions; you send it, tap **Copy**
   under Claude's reply and come back, and Ares picks the plan up from the clipboard (or tap
-  **Paste Claude's reply**). You check it day by day before it replaces yours. Open it from an
+  **Paste Claude's reply**). Or share Claude's reply to **Ares plan** (from Share, or from the
+  menu on selected text), and Ares opens straight on the plan. You check it day by day before it replaces yours. Open it from an
   empty Workout tab or from **Settings > Your data**. Ares never talks to Claude itself, so
   nothing is billed beyond your Claude plan.
 - Tap a set to tick it off. It records the planned reps with the band you used last time, then

@@ -240,6 +240,13 @@ class AresViewModelTest {
         assertEquals(review.plan, (vm.ui.value.planBuilder as PlanBuilderState.Review).plan)
         vm.closePlanBuilder()
         assertNull(vm.ui.value.planBuilder)
+
+        // Shared to Ares from the Claude app: the plan builder opens on the plan.
+        vm.receiveSharedReply(reply)
+        assertEquals(review.plan, (vm.ui.value.planBuilder as PlanBuilderState.Review).plan)
+        vm.closePlanBuilder()
+        vm.receiveSharedReply("just a link")
+        assertNotNull((vm.ui.value.planBuilder as PlanBuilderState.Writing).error)
     }
 
     @Test
