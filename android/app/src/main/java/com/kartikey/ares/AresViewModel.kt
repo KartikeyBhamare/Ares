@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -234,6 +235,18 @@ class AresViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val currentPlan: WeeklyPlan get() = plan.value ?: WeeklyPlan()
+
+    /**
+     * True once there's something real to show: the sign-in screen, or the plan and workouts.
+     * The launch screen stays up until then, so the app never flashes an empty day.
+     */
+    val ready: StateFlow<Boolean> = combine(authState, plan, log) { auth, plan, log ->
+        when (auth) {
+            AuthState.Loading -> false
+            AuthState.SignedOut -> true
+            else -> plan != null && log != null
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _ui = MutableStateFlow(today().let { UiState(today = it, selectedDate = it) })
     val ui: StateFlow<UiState> = _ui.asStateFlow()

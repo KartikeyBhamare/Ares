@@ -2,6 +2,7 @@ package com.kartikey.ares
 
 import android.content.Intent
 import android.graphics.Color
+import android.os.SystemClock
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,7 +18,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The launch screen shows the app icon's mark (see Theme.Ares.Starting).
-        installSplashScreen()
+        // It stays up until the plan and workouts have loaded (at most a couple of seconds), so the
+        // first screen is the real one, not an empty day that then fills in.
+        val shownAt = SystemClock.uptimeMillis()
+        installSplashScreen().setKeepOnScreenCondition {
+            !vm.ready.value && SystemClock.uptimeMillis() - shownAt < MAX_SPLASH_MS
+        }
         // Dark app: light status and navigation bar icons on a transparent bar.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -31,6 +37,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receive(intent)
+    }
+
+    private companion object {
+        const val MAX_SPLASH_MS = 2_500L
     }
 
     /** Text shared to Ares, or picked from a text selection's menu: Claude's plan, in practice. */

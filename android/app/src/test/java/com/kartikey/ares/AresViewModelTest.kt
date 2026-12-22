@@ -208,6 +208,14 @@ class AresViewModelTest {
     }
 
     @Test
+    fun `the launch screen can go once the plan and workouts have loaded`() {
+        val vm = viewModel()
+        assertTrue(vm.ready.value)
+        assertEquals(SamplePlan.week, vm.plan.value)
+        assertNotNull(vm.log.value)
+    }
+
+    @Test
     fun `Claude's reply from the clipboard becomes the plan to check`() {
         val vm = viewModel()
         vm.openPlanBuilder()

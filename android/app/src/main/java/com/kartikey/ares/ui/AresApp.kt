@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -88,16 +87,18 @@ fun AresApp(vm: AresViewModel = viewModel()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 620.dp)) {
                 when (val a = auth) {
-                    AuthState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = AresColors.Volt)
-                    }
+                    AuthState.Loading -> Box(Modifier.fillMaxSize())
                     AuthState.SignedOut -> SignInScreen(
                         busy = state.signingIn,
                         error = state.signInError,
                         insets = insets(0.dp),
                         onSignIn = { scope.launch { vm.signIn(context as Activity) } },
                     )
-                    AuthState.Local, is AuthState.SignedIn -> Crossfade(state.screen, label = "tab") { screen ->
+                    // Still loading after the launch screen's time limit (a slow connection): show
+                    // the bare background rather than an empty day that then fills in.
+                    AuthState.Local, is AuthState.SignedIn -> if (plan == null || log == null) {
+                        Box(Modifier.fillMaxSize())
+                    } else Crossfade(state.screen, label = "tab") { screen ->
                         when (screen) {
                             Screen.Workout -> WorkoutScreen(state = state, log = log.orEmpty(), plan = plan ?: WeeklyPlan(), insets = insets(TabBarHeight), actions = vm)
                             Screen.Progress -> {
