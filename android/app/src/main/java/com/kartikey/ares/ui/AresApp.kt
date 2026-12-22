@@ -101,11 +101,14 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                         when (screen) {
                             Screen.Workout -> WorkoutScreen(state = state, log = log.orEmpty(), plan = plan ?: WeeklyPlan(), insets = insets(TabBarHeight), actions = vm)
                             Screen.Progress -> {
-                                BackHandler(onBack = vm::showWorkout)
-                                ProgressScreen(
+                                BackHandler { vm.show(Screen.Workout) }
+                                ProgressScreen(log = log, plan = plan ?: WeeklyPlan(), today = state.today, insets = insets(TabBarHeight))
+                            }
+                            Screen.Settings -> {
+                                BackHandler { vm.show(Screen.Workout) }
+                                SettingsScreen(
                                     log = log,
                                     plan = plan ?: WeeklyPlan(),
-                                    today = state.today,
                                     account = if (a is AuthState.SignedIn) {
                                         Account.Google(listOfNotNull(a.name, a.email).joinToString(" · ").ifEmpty { "Signed in" })
                                     } else {
@@ -123,7 +126,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
             if (signedIn) {
                 TabBar(
                     current = state.screen,
-                    onSelect = { if (it == Screen.Workout) vm.showWorkout() else vm.showProgress() },
+                    onSelect = vm::show,
                     bottomInset = systemBottom,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -144,6 +147,7 @@ fun TabBar(current: Screen, onSelect: (Screen) -> Unit, bottomInset: Dp, modifie
         Row(Modifier.fillMaxWidth().height(TabBarHeight).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Tab(AresIcons.Dumbbell, "Workout", current == Screen.Workout, Modifier.weight(1f)) { onSelect(Screen.Workout) }
             Tab(AresIcons.Progress, "Progress", current == Screen.Progress, Modifier.weight(1f)) { onSelect(Screen.Progress) }
+            Tab(AresIcons.Settings, "Settings", current == Screen.Settings, Modifier.weight(1f)) { onSelect(Screen.Settings) }
         }
         Box(Modifier.height(bottomInset))
     }

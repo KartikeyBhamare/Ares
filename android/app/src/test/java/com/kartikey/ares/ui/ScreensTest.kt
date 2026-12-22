@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -128,8 +130,9 @@ class ScreensTest {
         compose.onNodeWithText("Today").assertDoesNotExist()
         save("workout-today")
 
-        compose.onNodeWithContentDescription("Band Lat Pulldown set 2, not done").performClick()
-        assertTrue("tap Band Lat Pulldown 2" in actions.calls)
+        // A set clear of the tab bar, so the tap can't land on the bar instead.
+        compose.onNodeWithContentDescription("Band Chest Press set 2, not done").performClick()
+        assertTrue(actions.calls.toString(), "tap Band Chest Press 2" in actions.calls)
     }
 
     @Test
@@ -227,17 +230,12 @@ class ScreensTest {
     }
 
     @Test
-    fun `progress shows stats and history, and history can be deleted`() {
-        var deleted = false
+    fun `progress shows stats and history`() {
         show {
-            ProgressScreen(
-                log = log,
-                plan = SamplePlan.week,
-                today = thursday,
-                account = Account.ThisPhone,
-                insets = insets,
-                onDeleteHistory = { deleted = true }, onSignOut = {},
-            )
+            Box(Modifier.fillMaxSize()) {
+                ProgressScreen(log = log, plan = SamplePlan.week, today = thursday, insets = PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp))
+                TabBar(Screen.Progress, {}, 16.dp, Modifier.align(Alignment.BottomCenter))
+            }
         }
         compose.onNodeWithText("PROGRESS").assertExists()
         compose.onNodeWithContentDescription("4 Day streak").assertExists()
@@ -246,12 +244,65 @@ class ScreensTest {
         save("progress")
         scrollTo("12, 12, 12 reps · Green band")
         save("progress-history")
+    }
 
-        scrollTo("Delete history")
-        compose.onNodeWithText("Delete history").performClick()
+    @Test
+    fun `settings shows the account and what's saved, and history can be deleted`() {
+        var deleted = false
+        var signedOut = false
+        show {
+            Box(Modifier.fillMaxSize()) {
+                SettingsScreen(
+                    log = log,
+                    plan = SamplePlan.week,
+                    account = Account.Google("Alex · alex@example.com"),
+                    insets = PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp),
+                    onDeleteHistory = { deleted = true },
+                    onSignOut = { signedOut = true },
+                )
+                TabBar(Screen.Settings, {}, 16.dp, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+        compose.onNodeWithText("SETTINGS").assertExists()
+        compose.onNodeWithText("Synced to your Google account").assertExists()
+        val exercises = SamplePlan.week.days.values.sumOf { it.exercises.size }
+        compose.onNodeWithText("$exercises exercises across 5 days. Edit it on the Workout tab.").assertExists()
+        compose.onNodeWithText("4 workouts, ${log.setCount()} sets logged.").assertExists()
+        save("settings")
+        compose.onNodeWithText("Sign out").performClick()
+        assertTrue(signedOut)
+        compose.onNodeWithText("Delete history").performScrollTo().performClick()
         compose.onNodeWithText("Delete all workouts?").assertExists()
+        save("settings-delete")
         compose.onNodeWithText("Delete").performClick()
         assertTrue(deleted)
+    }
+
+    @Test
+    fun `settings on a phone with nothing saved`() {
+        show {
+            SettingsScreen(log = emptyMap(), plan = WeeklyPlan(), account = Account.ThisPhone, insets = insets, onDeleteHistory = {}, onSignOut = {})
+        }
+        compose.onNodeWithText("Saved on this phone").assertExists()
+        compose.onNodeWithText("Nothing logged yet.").assertExists()
+        compose.onNodeWithText("Nothing planned yet. Add exercises on the Workout tab.").assertExists()
+        compose.onNodeWithText("Delete history").assertDoesNotExist()
+        compose.onNodeWithText("Sign out").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1720dp-xxhdpi")
+    fun `every weekday has its own card colour`() {
+        show {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (offset in 0L..6L) {
+                    val date = monday.plusDays(offset)
+                    Hero(date, today = thursday, plan = SamplePlan.week.forDay(date.dayOfWeek), setsDone = 0, onRename = {})
+                }
+            }
+        }
+        compose.onNodeWithText("SUNDAY 20 DEC").assertExists()
+        save("day-colours")
     }
 
     @Test
@@ -311,17 +362,9 @@ class ScreensTest {
     @Test
     fun `empty history explains what to do`() {
         show {
-            ProgressScreen(
-                log = emptyMap(),
-                plan = WeeklyPlan(),
-                today = thursday,
-                account = Account.Google("Alex · alex@example.com"),
-                insets = insets,
-                onDeleteHistory = {}, onSignOut = {},
-            )
+            ProgressScreen(log = emptyMap(), plan = WeeklyPlan(), today = thursday, insets = insets)
         }
         scrollTo("No workouts logged yet")
-        scrollTo("Sign out")
         save("progress-empty")
     }
 

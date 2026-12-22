@@ -33,13 +33,30 @@ object AresColors {
     val Fire = Color(0xFFFF7A2F)
     val Error = Color(0xFFFF6B60)
 
-    /** The banner colour for a day's kind of workout. */
+    /**
+     * Each weekday's card colour. All seven share one lightness and saturation (OKLCH L 0.585,
+     * C 0.10 to 0.135) and differ only in hue, so they read as a set and white text stays legible.
+     * Yellow-green is left out so no day clashes with [Volt].
+     */
     fun focusColor(day: DayOfWeek): Color = when (day) {
-        DayOfWeek.MONDAY -> Color(0xFFFF5A3C) // push
-        DayOfWeek.TUESDAY -> Color(0xFF3D8BFF) // pull
-        DayOfWeek.WEDNESDAY -> Color(0xFF22C873) // legs
-        DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> Color(0xFF9A5CFF) // full body
-        DayOfWeek.SATURDAY, DayOfWeek.SUNDAY -> Color(0xFF16B4D8) // rest
+        DayOfWeek.MONDAY -> Color(0xFFBF584D) // brick
+        DayOfWeek.TUESDAY -> Color(0xFF3E7DCA) // cobalt
+        DayOfWeek.WEDNESDAY -> Color(0xFF009269) // emerald
+        DayOfWeek.THURSDAY -> Color(0xFF8967BF) // violet
+        DayOfWeek.FRIDAY -> Color(0xFFB26606) // amber
+        DayOfWeek.SATURDAY -> Color(0xFF028BA2) // ocean
+        DayOfWeek.SUNDAY -> Color(0xFFB85580) // rose
+    }
+
+    /** [focusColor] lightened for text and small marks on the dark background. */
+    fun focusTint(day: DayOfWeek): Color = when (day) {
+        DayOfWeek.MONDAY -> Color(0xFFF69C90)
+        DayOfWeek.TUESDAY -> Color(0xFF87BAFD)
+        DayOfWeek.WEDNESDAY -> Color(0xFF6CCEA6)
+        DayOfWeek.THURSDAY -> Color(0xFFC2A7F4)
+        DayOfWeek.FRIDAY -> Color(0xFFEAA76B)
+        DayOfWeek.SATURDAY -> Color(0xFF54C9E3)
+        DayOfWeek.SUNDAY -> Color(0xFFEF99BB)
     }
 }
 

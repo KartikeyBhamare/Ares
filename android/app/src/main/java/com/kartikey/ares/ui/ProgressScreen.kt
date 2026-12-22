@@ -1,7 +1,6 @@
 package com.kartikey.ares.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,15 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,14 +54,6 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Where workouts are kept, as shown on the account card. */
-sealed interface Account {
-    /** No Firebase in this build yet. */
-    data object ThisPhone : Account
-
-    data class Google(val label: String) : Account
-}
-
 /**
  * Streaks, totals, this week, a 12-week consistency grid, and every logged day.
  *
@@ -79,10 +65,7 @@ fun ProgressScreen(
     log: WorkoutLog?,
     plan: WeeklyPlan,
     today: LocalDate,
-    account: Account,
     insets: PaddingValues,
-    onDeleteHistory: () -> Unit,
-    onSignOut: () -> Unit,
 ) {
     val direction = LocalLayoutDirection.current
     val contentPadding = PaddingValues(
@@ -110,7 +93,6 @@ fun ProgressScreen(
                 items(days, key = { it.date.toString() }) { HistoryCard(it, plan) }
             }
         }
-        item { AccountCard(account, hasHistory = !days.isNullOrEmpty(), onDeleteHistory, onSignOut) }
     }
 }
 
@@ -229,7 +211,7 @@ private fun HistoryCard(day: HistoryDay, plan: WeeklyPlan) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text("${day.date.dayOfMonth}", style = AresType.Number.copy(fontSize = 24.sp), color = AresColors.Text)
-                Text(day.date.shortMonth().uppercase(), style = AresType.Label.copy(fontSize = 10.sp), color = AresColors.focusColor(day.date.dayOfWeek))
+                Text(day.date.shortMonth().uppercase(), style = AresType.Label.copy(fontSize = 10.sp), color = AresColors.focusTint(day.date.dayOfWeek))
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, style = AresType.Title, color = AresColors.Text)
@@ -273,84 +255,6 @@ private fun EmptyHistory() {
         }
         Text("No workouts logged yet", style = AresType.Title.copy(fontSize = 18.sp), color = AresColors.Text, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
         Text("Complete a set today and it will appear here.", style = AresType.Body, color = AresColors.Muted, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun AccountCard(account: Account, hasHistory: Boolean, onDeleteHistory: () -> Unit, onSignOut: () -> Unit) {
-    var confirming by remember { mutableStateOf(false) }
-    SectionLabel("Account")
-    Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(AresColors.Surface2), contentAlignment = Alignment.Center) {
-                when (account) {
-                    Account.ThisPhone -> Icon(AresIcons.Phone, contentDescription = null, tint = AresColors.Muted, modifier = Modifier.size(20.dp))
-                    is Account.Google -> Text(account.label.take(1).uppercase(), style = AresType.Number, color = AresColors.Volt)
-                }
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                when (account) {
-                    Account.ThisPhone -> {
-                        Text("Saved on this phone", style = AresType.Title, color = AresColors.Text)
-                        Text(
-                            "Google sign-in arrives once Firebase is set up; everything here moves into your account then.",
-                            style = AresType.Small,
-                            color = AresColors.Muted,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    is Account.Google -> {
-                        Text(account.label, style = AresType.Title, color = AresColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("Synced to your Google account", style = AresType.Small, color = AresColors.Muted, modifier = Modifier.padding(top = 2.dp))
-                    }
-                }
-            }
-        }
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hasHistory) AresButton("Delete history", Modifier.weight(1f)) { confirming = true }
-            if (account is Account.Google) AresButton("Sign out", Modifier.weight(1f), onClick = onSignOut)
-        }
-    }
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            containerColor = AresColors.Surface,
-            title = { Text("Delete all workouts?", style = AresType.Title.copy(fontSize = 20.sp), color = AresColors.Text) },
-            text = {
-                Text(
-                    "Every set you've logged is deleted" +
-                        (if (account is Account.Google) ", on this phone and in your account" else "") +
-                        ". Your weekly plan stays. This can't be undone.",
-                    style = AresType.Body,
-                    color = AresColors.Muted,
-                )
-            },
-            confirmButton = {
-                Text(
-                    "Delete",
-                    style = AresType.Button,
-                    color = AresColors.Error,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                            confirming = false
-                            onDeleteHistory()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            },
-            dismissButton = {
-                Text(
-                    "Cancel",
-                    style = AresType.Button,
-                    color = AresColors.Text,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { confirming = false }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            },
-        )
     }
 }
 

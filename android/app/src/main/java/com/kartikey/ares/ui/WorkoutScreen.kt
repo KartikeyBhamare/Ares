@@ -438,7 +438,7 @@ private fun AddExerciseButton(onClick: () -> Unit) {
 
 /** The day's banner: what you're training, how big the session is, and how far along you are. */
 @Composable
-private fun Hero(date: LocalDate, today: LocalDate, plan: DayPlan, setsDone: Int, onRename: () -> Unit) {
+internal fun Hero(date: LocalDate, today: LocalDate, plan: DayPlan, setsDone: Int, onRename: () -> Unit) {
     val focus = AresColors.focusColor(date.dayOfWeek)
     val fraction = if (plan.totalSets == 0) 0f else setsDone.toFloat() / plan.totalSets
     val percent = Math.round(fraction * 100)

@@ -16,9 +16,11 @@ phone; anything already on the phone is uploaded the first time you sign in.
 - Finishing a day shows a summary with your streak (days in a row you trained).
 - Swipe sideways or tap a day to move around; **Today** jumps back. Past days are read-only
   until you press **Edit**, so you can fill in a missed set.
-- Two tabs at the bottom: **Workout** (today's plan) and **Progress** (current and best streak,
+- Three tabs at the bottom: **Workout** (today's plan), **Progress** (current and best streak,
   workouts and sets logged, this week's chart, a 12-week grid, and every day you trained with
-  reps and bands). **Delete history** under Account wipes every logged set and keeps the plan.
+  reps and bands) and **Settings** (your account and sign-out, a summary of what's saved, and
+  **Delete history**, which wipes every logged set and keeps the plan).
+- Each weekday has its own card colour: brick, cobalt, emerald, violet, amber, ocean and rose.
 - Dark look with a volt-green accent, Barlow type, and a dumbbell "A" app icon that the splash
   screen also shows.
 
