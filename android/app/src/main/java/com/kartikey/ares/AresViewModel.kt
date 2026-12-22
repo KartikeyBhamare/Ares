@@ -169,6 +169,7 @@ class AresViewModel(
     private val auth = if (firebaseReady) AuthRepository(FirebaseAuth.getInstance()) else null
     private val prefs = app.getSharedPreferences("ares", Context.MODE_PRIVATE)
     private val haptics = Haptics(app)
+    private val sounds = Sounds(app)
 
     private val localStore by lazy {
         LocalWorkoutStore(File(app.filesDir, "workouts.json"), viewModelScope, io.limitedParallelism(1))
@@ -405,6 +406,7 @@ class AresViewModel(
         when (timer) {
             is ActiveTimer.Rest -> {
                 haptics.timerDone()
+                sounds.timerDone()
                 setTimer(null)
             }
             is ActiveTimer.Work -> completeWork(timer, ((timer.endsAt - timer.startedAt) / 1000).toInt(), alert = true)
@@ -428,7 +430,10 @@ class AresViewModel(
     private fun completeWork(work: ActiveTimer.Work, seconds: Int, alert: Boolean) {
         setTimer(null)
         val exercise = currentPlan.forDay(work.date.dayOfWeek).exercises.firstOrNull { it.name == work.exercise } ?: return
-        if (alert) haptics.timerDone()
+        if (alert) {
+            haptics.timerDone()
+            sounds.timerDone()
+        }
         val band = currentLog.previousEntry(work.exercise, work.date, work.set)?.band
         logSet(work.date, exercise, work.set, SetEntry(seconds = seconds, band = band), quiet = alert)
     }
