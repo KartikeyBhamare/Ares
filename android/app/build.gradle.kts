@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,8 +15,14 @@ if (file("google-services.json").exists()) {
 }
 
 // A fixed signing key keeps Google sign-in working (Firebase checks the key's SHA-1) and lets
-// each new APK install over the previous one. CI provides it from secrets.
-val keystoreFile = System.getenv("ARES_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+// each new APK install over the previous one. CI provides it from secrets; on your own computer
+// put it in android/keystore.properties (kept out of git), which install.ps1 creates for you.
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
+}
+fun signingValue(env: String, key: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+val keystoreFile = signingValue("ARES_KEYSTORE_FILE", "storeFile")?.let { rootProject.file(it) }?.takeIf { it.exists() }
 
 android {
     namespace = "com.kartikey.ares"
@@ -35,9 +42,10 @@ android {
         if (keystoreFile != null) {
             create("ares") {
                 storeFile = keystoreFile
-                storePassword = System.getenv("ARES_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ARES_KEY_ALIAS")
-                keyPassword = System.getenv("ARES_KEY_PASSWORD")
+                storePassword = signingValue("ARES_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("ARES_KEY_ALIAS", "keyAlias") ?: "ares"
+                keyPassword = signingValue("ARES_KEY_PASSWORD", "keyPassword")
+                    ?: signingValue("ARES_KEYSTORE_PASSWORD", "storePassword")
             }
         }
     }

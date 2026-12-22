@@ -12,3 +12,4 @@ app/google-services.json
 # Signing keys never go in git.
 *.jks
 *.keystore
+keystore.properties

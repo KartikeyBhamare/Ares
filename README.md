@@ -81,6 +81,23 @@ Every push to `main` builds the app. To build by hand: **Actions → Build Ares 
 workflow**. When it finishes, download **Ares-apk** from the run's page, unzip it, and open
 `app-release.apk` on your phone.
 
+## Building on your computer and installing over USB
+
+On Windows, `android/install.cmd` builds the app and installs it on a phone plugged in by USB,
+signed with the same key as the GitHub builds, so it installs over them and keeps your data.
+
+One-time setup:
+
+1. Install [Android Studio](https://developer.android.com/studio) and open it once so it finishes
+   downloading the Android SDK. That also gives you Java and `adb`.
+2. On the phone, turn on **Developer options** (Settings → About phone → tap **Build number**
+   seven times), then turn on **USB debugging** in Developer options.
+3. Clone this repository, plug the phone in, and allow USB debugging when the phone asks.
+
+Then double-click `android/install.cmd` (or run `.\install.cmd` in the `android` folder). The
+first run asks for `google-services.json` and `ares-release.jks` and its password, and saves them
+as `android/app/google-services.json` and `android/keystore.properties`. Both are kept out of git.
+
 ## Moving history from the old web version
 
 The web version kept workouts only in the browser it ran in.
