@@ -99,6 +99,23 @@ fun WorkoutLog.streak(today: LocalDate): Int {
     return count
 }
 
+/** How many days have anything logged. */
+fun WorkoutLog.activeDays(): Int = keys.count { key -> runCatching { isActive(LocalDate.parse(key)) }.getOrDefault(false) }
+
+/** The longest run of days in a row with something logged. */
+fun WorkoutLog.bestStreak(): Int {
+    val days = keys.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.filter { isActive(it) }.sorted()
+    var best = 0
+    var run = 0
+    var previous: LocalDate? = null
+    for (day in days) {
+        run = if (previous != null && previous.plusDays(1) == day) run + 1 else 1
+        best = maxOf(best, run)
+        previous = day
+    }
+    return best
+}
+
 /**
  * The latest set of [exercise] logged before set [set] on [date]: an earlier set the
  * same day, otherwise the last set of the most recent earlier day.

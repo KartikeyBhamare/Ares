@@ -7,12 +7,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,66 +24,31 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kartikey.ares.data.Band
 import kotlinx.coroutines.delay
 
-/** The raised square tile the logo and the history button sit in. */
-@Composable
-fun Tile(modifier: Modifier = Modifier, size: Dp = 46.dp, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(13.dp)
-    Box(
-        modifier
-            .size(size)
-            .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF1B1D22), Color(0xFF0D0F13))))
-            .border(1.dp, Color(0xFF343842), shape),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
+/** The rounded card most content sits on. */
+fun Modifier.card(color: Color = AresColors.Surface, radius: Dp = 22.dp): Modifier =
+    clip(RoundedCornerShape(radius)).background(color)
 
-/** The Ares dumbbell, drawn on a 32×32 grid like the original SVG. */
+/** A small uppercase heading above a group of cards, with optional text on the right. */
 @Composable
-fun DumbbellIcon(color: Color, modifier: Modifier = Modifier.size(28.dp)) {
-    Canvas(modifier) {
-        val u = size.width / 32f
-        fun bar(x: Float, y: Float, w: Float, h: Float) =
-            drawRoundRect(color, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(1.5f * u))
-        bar(4f, 11f, 4f, 10f)
-        bar(24f, 11f, 4f, 10f)
-        bar(8f, 9f, 3.5f, 14f)
-        bar(20.5f, 9f, 3.5f, 14f)
-        drawLine(color, Offset(11f * u, 16f * u), Offset(21f * u, 16f * u), 3.5f * u, StrokeCap.Round)
-    }
-}
-
-/** A calendar outline, drawn on a 24×24 grid like the original SVG. */
-@Composable
-fun CalendarIcon(color: Color, modifier: Modifier = Modifier.size(28.dp)) {
-    Canvas(modifier) {
-        val u = size.width / 24f
-        val stroke = 1.8f * u
-        drawRoundRect(color, Offset(3.5f * u, 5f * u), Size(17f * u, 16f * u), CornerRadius(2.5f * u), style = Stroke(stroke))
-        line(color, 7.5f, 3.5f, 7.5f, 7f, u, stroke)
-        line(color, 16.5f, 3.5f, 16.5f, 7f, u, stroke)
-        line(color, 3.5f, 9f, 20.5f, 9f, u, stroke)
-        for (x in listOf(7f, 12f, 17f)) for (y in listOf(12.5f, 16.5f)) {
-            drawCircle(color, stroke * 0.6f, Offset(x * u, y * u))
-        }
+fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
+    Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp, start = 4.dp, end = 4.dp)) {
+        Text(text.uppercase(), style = AresType.Label, color = AresColors.Muted, modifier = Modifier.weight(1f))
+        if (trailing != null) Text(trailing, style = AresType.Label, color = AresColors.Muted)
     }
 }
 
@@ -100,57 +69,87 @@ fun CheckMark(color: Color, modifier: Modifier, progress: Float = 1f, strokeWidt
     }
 }
 
-private fun DrawScope.line(color: Color, x1: Float, y1: Float, x2: Float, y2: Float, u: Float, width: Float) =
-    drawLine(color, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), width, StrokeCap.Round)
-
-/** The circular progress meter on the day summary; fills smoothly and shows a tick at 100%. */
+/** A ring that fills smoothly to [fraction] (0 to 1). */
 @Composable
-fun ProgressRing(percent: Int, accent: Color, modifier: Modifier = Modifier, size: Dp = 70.dp) {
-    val shown by animateFloatAsState(percent / 100f, tween(600), label = "ring")
+fun Ring(
+    fraction: Float,
+    color: Color,
+    track: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 72.dp,
+    width: Dp = 7.dp,
+    animate: Boolean = true,
+    content: @Composable () -> Unit = {},
+) {
+    val shown = if (animate) animateFloatAsState(fraction, tween(600), label = "ring").value else fraction
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
-            val width = 7.dp.toPx()
-            val inset = width / 2
-            val arcSize = Size(this.size.width - width, this.size.height - width)
-            drawArc(AresColors.Surface2, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(width))
-            drawArc(accent, -90f, 360f * shown, false, Offset(inset, inset), arcSize, style = Stroke(width, cap = StrokeCap.Round))
+            val w = width.toPx()
+            val arc = Size(this.size.width - w, this.size.height - w)
+            val topLeft = Offset(w / 2, w / 2)
+            drawArc(track, 0f, 360f, false, topLeft, arc, style = Stroke(w))
+            if (shown > 0f) drawArc(color, -90f, 360f * shown.coerceAtMost(1f), false, topLeft, arc, style = Stroke(w, cap = StrokeCap.Round))
         }
-        if (percent >= 100) {
-            CheckMark(accent, Modifier.size(size * 0.62f), strokeWidth = 4.dp)
-        } else {
-            Text("$percent%", color = AresColors.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-        }
+        content()
     }
 }
 
-/** A filled or quiet rounded button used across the app. */
+/** A filled (primary) or quiet button. */
 @Composable
-fun PillButton(
+fun AresButton(
     label: String,
     modifier: Modifier = Modifier,
-    background: Color = AresColors.Surface2,
-    contentColor: Color = AresColors.Text,
-    padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    primary: Boolean = false,
+    /** Background of a quiet button. */
+    color: Color = AresColors.Surface2,
+    enabled: Boolean = true,
+    padding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+    style: TextStyle = AresType.Button,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (primary) AresColors.Volt else color)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(padding),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = contentColor, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(label, style = style, color = if (primary) AresColors.OnVolt else AresColors.Text) }
+}
+
+/** "🔥 4" style streak badge. */
+@Composable
+fun StreakChip(streak: Int, modifier: Modifier = Modifier, large: Boolean = false) {
+    Row(
+        modifier
+            .semantics(mergeDescendants = true) { contentDescription = "$streak-day streak" }
+            .clip(RoundedCornerShape(99.dp))
+            .background(AresColors.Fire.copy(alpha = 0.16f))
+            .padding(start = if (large) 12.dp else 9.dp, end = if (large) 14.dp else 11.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(AresIcons.Flame, contentDescription = null, tint = AresColors.Fire, modifier = Modifier.size(if (large) 20.dp else 16.dp))
+        Text(
+            if (large) "$streak-day streak" else "$streak",
+            style = if (large) AresType.Title.copy(fontSize = 15.sp) else AresType.Number.copy(fontSize = 17.sp),
+            color = AresColors.Fire,
+        )
+    }
 }
 
 /** A band colour swatch; dark bands get a light rim so they show on the dark theme. */
 @Composable
-fun BandSwatch(band: Band, modifier: Modifier = Modifier) {
+fun BandSwatch(band: Band, modifier: Modifier = Modifier, ring: Color? = null) {
     Box(
         modifier
             .clip(CircleShape)
             .background(Color(band.argb))
-            .border(1.dp, Color.White.copy(alpha = if (band == Band.BLACK) 0.35f else 0.12f), CircleShape),
+            .border(
+                if (ring != null) 1.5.dp else 1.dp,
+                ring ?: Color.White.copy(alpha = if (band == Band.BLACK) 0.4f else 0.15f),
+                CircleShape,
+            ),
     )
 }
 

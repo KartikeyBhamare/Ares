@@ -144,4 +144,23 @@ class WorkoutLogTest {
         assertEquals("3 × 30 s", plank.prescription)
         assertEquals("3 × 12", WorkoutPlan.forDay(DayOfWeek.MONDAY).exercises.first().prescription)
     }
+
+    @Test
+    fun `best streak and workout count`() {
+        var log: WorkoutLog = emptyMap()
+        for (d in listOf(1L, 2L, 3L, 5L, 6L)) log = log.with(thursday.minusDays(d), "Band Row", 1, SetEntry())
+        log = log.with(thursday.minusDays(9), "Band Row", 1, SetEntry()).with(thursday.minusDays(9), "Band Row", 1, null)
+        assertEquals(5, log.activeDays())
+        assertEquals(3, log.bestStreak())
+        assertEquals(0, emptyMap<String, DayLog>().bestStreak())
+    }
+
+    @Test
+    fun `workout length estimate`() {
+        // Thursday: 9 exercises of 3 × 12 reps (100 s a set with rest) and a plank (90 s a set).
+        assertEquals(50, WorkoutPlan.forDay(DayOfWeek.THURSDAY).estimatedMinutes)
+        assertNull(WorkoutPlan.forDay(DayOfWeek.SUNDAY).estimatedMinutes)
+        assertTrue(WorkoutPlan.forDay(DayOfWeek.SATURDAY).isRest)
+        assertFalse(WorkoutPlan.forDay(DayOfWeek.MONDAY).isRest)
+    }
 }

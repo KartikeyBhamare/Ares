@@ -59,7 +59,6 @@ fun SetSheet(
     exercise: Exercise,
     set: Int,
     log: WorkoutLog,
-    accent: Color,
     actions: WorkoutActions,
     onDismiss: () -> Unit,
 ) {
@@ -87,7 +86,6 @@ fun SetSheet(
             existing = existing,
             suggested = existing ?: log.suggestedEntry(date, exercise, set),
             lastTime = lastTimeText(log, exercise, date),
-            accent = accent,
             onSave = { entry ->
                 actions.saveSet(date, exercise, set, entry)
                 close()
@@ -117,7 +115,6 @@ internal fun SetDetails(
     existing: SetEntry?,
     suggested: SetEntry,
     lastTime: String?,
-    accent: Color,
     onSave: (SetEntry) -> Unit,
     onRemove: () -> Unit,
     onCancel: () -> Unit,
@@ -132,19 +129,15 @@ internal fun SetDetails(
             .navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
     ) {
-        Text(exercise.name, color = AresColors.Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-        Text(
-            "Set $set of ${exercise.sets} · plan ${exercise.prescription}",
-            color = AresColors.Muted,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Text("SET $set OF ${exercise.sets}", style = AresType.Label, color = AresColors.Volt)
+        Text(exercise.name.uppercase(), style = AresType.Headline.copy(fontSize = 28.sp), color = AresColors.Text, modifier = Modifier.padding(top = 4.dp))
+        Text("Plan: ${exercise.prescription}", style = AresType.Small, color = AresColors.Muted, modifier = Modifier.padding(top = 4.dp))
         if (lastTime != null) {
             Text(
                 "Last time: $lastTime",
-                color = accent,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                style = AresType.Small,
+                color = AresColors.Volt,
+                modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(AresColors.Volt.copy(alpha = 0.1f)).padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
 
@@ -152,25 +145,23 @@ internal fun SetDetails(
         Stepper(
             value = amount,
             step = if (timed) 5 else 1,
-            accent = accent,
             unit = if (timed) "seconds" else "reps",
             onChange = { amount = it.coerceIn(0, 999) },
         )
 
         Eyebrow("BAND", Modifier.padding(top = 20.dp, bottom = 8.dp))
-        BandPicker(band, accent) { band = it }
+        BandPicker(band) { band = it }
 
         Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(
+            AresButton(
                 if (existing != null) "Remove set" else "Cancel",
                 modifier = Modifier.weight(1f),
                 onClick = if (existing != null) onRemove else onCancel,
             )
-            PillButton(
+            AresButton(
                 "Save",
                 modifier = Modifier.weight(1f),
-                background = accent,
-                contentColor = AresColors.OnAccent,
+                primary = true,
                 onClick = { onSave(if (timed) SetEntry(seconds = amount, band = band) else SetEntry(reps = amount, band = band)) },
             )
         }
@@ -179,47 +170,46 @@ internal fun SetDetails(
 
 @Composable
 private fun Eyebrow(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = AresColors.Muted, fontSize = 12.sp, letterSpacing = 1.sp, modifier = modifier)
+    Text(text, style = AresType.Label, color = AresColors.Muted, modifier = modifier)
 }
 
 @Composable
-private fun Stepper(value: Int, step: Int, accent: Color, unit: String, onChange: (Int) -> Unit) {
+private fun Stepper(value: Int, step: Int, unit: String, onChange: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(AresColors.Surface2)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton("−", "Fewer $unit") { onChange(value - step) }
+        StepButton("−", "Fewer $unit", primary = false) { onChange(value - step) }
         Text(
             "$value",
+            style = AresType.Headline.copy(fontSize = 44.sp),
             color = AresColors.Text,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.weight(1f).semantics { contentDescription = "$value $unit" },
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        StepButton("+", "More $unit", accent) { onChange(value + step) }
+        StepButton("+", "More $unit", primary = true) { onChange(value + step) }
     }
 }
 
 @Composable
-private fun StepButton(symbol: String, label: String, color: Color = AresColors.Text, onClick: () -> Unit) {
+private fun StepButton(symbol: String, label: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(AresColors.Surface)
+            .size(54.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (primary) AresColors.Volt else AresColors.Surface)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Text(symbol, color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(symbol, color = if (primary) AresColors.OnVolt else AresColors.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
-private fun BandPicker(selected: Band?, accent: Color, onSelect: (Band?) -> Unit) {
+private fun BandPicker(selected: Band?, onSelect: (Band?) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         (listOf<Band?>(null) + Band.entries).forEach { band ->
             val isSelected = band == selected
@@ -235,7 +225,7 @@ private fun BandPicker(selected: Band?, accent: Color, onSelect: (Band?) -> Unit
                 Box(
                     Modifier
                         .size(40.dp)
-                        .border(2.dp, if (isSelected) accent else Color.Transparent, CircleShape)
+                        .border(2.dp, if (isSelected) AresColors.Volt else Color.Transparent, CircleShape)
                         .padding(5.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -249,8 +239,8 @@ private fun BandPicker(selected: Band?, accent: Color, onSelect: (Band?) -> Unit
                 }
                 Text(
                     band?.label ?: "None",
+                    style = AresType.Small.copy(fontSize = 11.sp),
                     color = if (isSelected) AresColors.Text else AresColors.Muted,
-                    fontSize = 11.sp,
                     modifier = Modifier.padding(top = 3.dp).height(16.dp),
                 )
             }

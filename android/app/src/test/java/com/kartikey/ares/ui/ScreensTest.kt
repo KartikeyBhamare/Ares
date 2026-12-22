@@ -2,15 +2,25 @@ package com.kartikey.ares.ui
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -19,11 +29,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import com.kartikey.ares.ActiveTimer
 import com.kartikey.ares.Celebration
+import com.kartikey.ares.R
+import com.kartikey.ares.Screen
 import com.kartikey.ares.UiState
 import com.kartikey.ares.WorkoutActions
 import com.kartikey.ares.data.Band
@@ -31,7 +46,7 @@ import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.SetEntry
 import com.kartikey.ares.data.WorkoutLog
 import com.kartikey.ares.data.WorkoutPlan
-import com.kartikey.ares.data.history
+import com.kartikey.ares.data.setCount
 import com.kartikey.ares.data.with
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -95,11 +110,11 @@ class ScreensTest {
     @Test
     fun `today shows progress, streak and day status, and sets can be tapped`() {
         val actions = Recorder()
-        show { WorkoutScreen(today(), log, insets, actions) }
+        showWorkout(today(), actions)
 
-        shown("Full Body + Core").assertExists()
+        shown("FULL BODY + CORE").assertExists()
         compose.onNodeWithText("13%").assertExists() // 4 of 30 sets
-        compose.onNodeWithText("🔥 4-day streak").assertExists()
+        compose.onNodeWithContentDescription("4-day streak").assertExists()
         compose.onNodeWithContentDescription("Monday 14, complete").assertExists()
         compose.onNodeWithContentDescription("Tuesday 15, started").assertExists()
         compose.onNodeWithContentDescription("Band Chest Press set 1, done, 10 reps · Blue band").assertExists()
@@ -113,8 +128,8 @@ class ScreensTest {
     @Test
     fun `a past day is read-only until you choose to edit it`() {
         val actions = Recorder()
-        show { WorkoutScreen(today(selected = tuesday), log, insets, actions) }
-        shown("Pull + Core").assertExists()
+        showWorkout(today(selected = tuesday), actions)
+        shown("PULL + CORE").assertExists()
         compose.onNodeWithText("Today").assertExists()
         compose.onNodeWithContentDescription("Band Row set 1, done, 12 reps · Red band").assertIsNotEnabled()
         save("workout-past-day")
@@ -125,7 +140,7 @@ class ScreensTest {
 
     @Test
     fun `an unlocked past day can be filled in`() {
-        show { WorkoutScreen(today(selected = tuesday, editing = tuesday), log, insets, Recorder()) }
+        showWorkout(today(selected = tuesday, editing = tuesday), Recorder())
         shown("Done").assertExists()
         compose.onNodeWithContentDescription("Band Row set 1, done, 12 reps · Red band").assertIsEnabled()
     }
@@ -133,8 +148,8 @@ class ScreensTest {
     @Test
     fun `swiping moves to the next day`() {
         val actions = Recorder()
-        show { WorkoutScreen(today(), log, insets, actions) }
-        shown("Full Body + Core").performTouchInput { swipeLeft() }
+        showWorkout(today(), actions)
+        shown("FULL BODY + CORE").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals("select ${thursday.plusDays(1)}", actions.calls.last { it.startsWith("select") })
     }
@@ -144,7 +159,7 @@ class ScreensTest {
         val actions = Recorder()
         val now = SystemClock.elapsedRealtime()
         compose.mainClock.autoAdvance = false // the countdown ticks forever
-        show { WorkoutScreen(today().copy(timer = ActiveTimer.Rest(now - 13_000, now + 47_000)), log, insets, actions) }
+        showWorkout(today().copy(timer = ActiveTimer.Rest(now - 13_000, now + 47_000)), actions)
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("REST").assertExists()
         compose.onNodeWithText("0:47").assertExists()
@@ -159,7 +174,7 @@ class ScreensTest {
         val now = SystemClock.elapsedRealtime()
         compose.mainClock.autoAdvance = false
         val work = ActiveTimer.Work(thursday, "Plank", 1, now - 8_000, now + 22_000)
-        show { WorkoutScreen(today().copy(timer = work), log, insets, Recorder()) }
+        showWorkout(today().copy(timer = work), Recorder())
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("PLANK · SET 1").assertExists()
         compose.onNodeWithText("0:22").assertExists()
@@ -168,13 +183,13 @@ class ScreensTest {
 
     @Test
     fun `finishing the day celebrates`() {
-        val actions = Recorder()
-        show { WorkoutScreen(today().copy(celebration = Celebration("Full Body + Core", 30, 5)), log, insets, actions) }
-        compose.onNodeWithText("Workout complete").assertExists()
-        compose.onNodeWithText("🔥 5-day streak").assertExists()
+        var dismissed = false
+        show { CelebrationOverlay(Celebration("Full Body + Core", 30, 5), onDismiss = { dismissed = true }) }
+        compose.onNodeWithText("WORKOUT\nCOMPLETE").assertExists()
+        compose.onNodeWithContentDescription("5 Day streak").assertExists()
         save("celebration")
         compose.onNodeWithText("Nice").performClick()
-        assertTrue("dismiss" in actions.calls)
+        assertTrue(dismissed)
     }
 
     @Test
@@ -189,7 +204,6 @@ class ScreensTest {
                     existing = null,
                     suggested = SetEntry(reps = 12, band = Band.RED),
                     lastTime = lastTimeText(log, row, thursday),
-                    accent = AresColors.accentFor(DayOfWeek.TUESDAY),
                     onSave = { saved = it },
                     onRemove = {},
                     onCancel = {},
@@ -208,33 +222,37 @@ class ScreensTest {
     @Test
     fun `history shows set details and where data is kept`() {
         show {
-            HistoryScreen(
-                days = log.history(),
-                accent = AresColors.accentFor(DayOfWeek.THURSDAY),
+            ProgressScreen(
+                log = log,
+                today = thursday,
                 account = Account.ThisPhone,
                 insets = insets,
-                onBack = {}, onImport = {}, onSignOut = {},
+                onImport = {}, onSignOut = {},
             )
         }
-        compose.onNodeWithText("Workout History").assertExists()
-        compose.onNodeWithText("12, 12, 12 reps · Green band").assertExists()
-        save("history")
+        compose.onNodeWithText("PROGRESS").assertExists()
+        compose.onNodeWithContentDescription("4 Day streak").assertExists()
+        compose.onNodeWithContentDescription("4 Workouts").assertExists()
+        compose.onNodeWithContentDescription("${log.setCount()} Sets logged").assertExists()
+        save("progress")
+        scrollTo("12, 12, 12 reps · Green band")
+        save("progress-history")
     }
 
     @Test
     fun `empty history explains what to do`() {
         show {
-            HistoryScreen(
-                days = emptyList(),
-                accent = AresColors.Brand,
+            ProgressScreen(
+                log = emptyMap(),
+                today = thursday,
                 account = Account.Google("Alex · alex@example.com"),
                 insets = insets,
-                onBack = {}, onImport = {}, onSignOut = {},
+                onImport = {}, onSignOut = {},
             )
         }
-        compose.onNodeWithText("No workouts logged yet").assertExists()
-        compose.onNodeWithText("Sign out").assertExists()
-        save("history-empty")
+        scrollTo("No workouts logged yet")
+        scrollTo("Sign out")
+        save("progress-empty")
     }
 
     @Test
@@ -244,6 +262,48 @@ class ScreensTest {
         compose.onNodeWithText("Continue with Google").performClick()
         assertTrue(clicked)
         save("sign-in")
+    }
+
+    @Test
+    fun `tab bar switches between workout and progress`() {
+        val picked = mutableListOf<Screen>()
+        show { Box(Modifier.fillMaxSize()) { TabBar(Screen.Workout, { picked += it }, 0.dp, Modifier.align(Alignment.BottomCenter)) } }
+        compose.onNodeWithText("Workout").assertIsSelected()
+        compose.onNodeWithText("Progress").performClick()
+        assertEquals(listOf(Screen.Progress), picked)
+    }
+
+    @Test
+    fun `launcher icon and splash screen share the mark`() {
+        show {
+            Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                // The real adaptive icon layers, clipped to a circle as most launchers do.
+                Box(Modifier.size(200.dp).background(androidx.compose.ui.graphics.Color(0xFF6B7A99)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(108.dp).clip(CircleShape).background(AresColors.Background)) {
+                        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
+                    }
+                }
+                // The splash screen: the same mark, larger, on the same background.
+                Box(Modifier.size(width = 200.dp, height = 420.dp).background(AresColors.Background), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(160.dp))
+                }
+            }
+        }
+        save("icon-and-splash")
+    }
+
+    /** Scrolls the list until [text] shows. */
+    private fun scrollTo(text: String) {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+        compose.onNodeWithText(text).assertExists()
+    }
+
+    /** The workout screen with the tab bar under it, as the app shows it. */
+    private fun showWorkout(state: UiState, actions: WorkoutActions) = show {
+        Box(Modifier.fillMaxSize()) {
+            WorkoutScreen(state, log, PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp), actions)
+            TabBar(Screen.Workout, {}, 16.dp, Modifier.align(Alignment.BottomCenter))
+        }
     }
 
     /** The node on the visible page: the pager also lays out the days either side, off screen. */

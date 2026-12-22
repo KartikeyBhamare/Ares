@@ -70,7 +70,7 @@ sealed interface AuthState {
     data class SignedIn(val uid: String, val name: String?, val email: String?) : AuthState
 }
 
-enum class Screen { Workout, History }
+enum class Screen { Workout, Progress }
 
 /** A countdown on screen. Times are [SystemClock.elapsedRealtime] milliseconds. */
 sealed interface ActiveTimer {
@@ -112,7 +112,7 @@ data class UiState(
 
 /** Everything the workout and history screens can ask for. Defaults do nothing, for previews and tests. */
 interface WorkoutActions {
-    fun showHistory() {}
+    fun showProgress() {}
     fun showWorkout() {}
     fun selectDate(date: LocalDate) {}
     fun changeWeek(delta: Int) {}
@@ -221,7 +221,7 @@ class AresViewModel(
         _ui.update { if (it.today == now) it else it.copy(today = now, selectedDate = now, editingDate = null, celebration = null) }
     }
 
-    override fun showHistory() = _ui.update { it.copy(screen = Screen.History) }
+    override fun showProgress() = _ui.update { it.copy(screen = Screen.Progress) }
 
     override fun showWorkout() = _ui.update { it.copy(screen = Screen.Workout) }
 

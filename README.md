@@ -15,7 +15,11 @@ phone; anything already on the phone is uploaded the first time you sign in.
 - Finishing a day shows a summary with your streak (days in a row you trained).
 - Swipe sideways or tap a day to move around; **Today** jumps back. Past days are read-only
   until you press **Edit**, so you can fill in a missed set.
-- History lists every day you trained, with reps and bands.
+- Two tabs at the bottom: **Workout** (today's plan) and **Progress** (current and best streak,
+  workouts and sets logged, this week's chart, a 12-week grid, and every day you trained with
+  reps and bands).
+- Dark look with a volt-green accent, Barlow type, and a dumbbell "A" app icon that the splash
+  screen also shows.
 
 The plan lives in `android/app/src/main/java/com/kartikey/ares/data/WorkoutPlan.kt`.
 
@@ -104,7 +108,7 @@ The web version kept workouts only in the browser it ran in.
 
 1. In that same browser (or the installed web app), open `export.html` on the site where Ares
    is hosted, for example `https://your-ares-site.vercel.app/export.html`. Tap **Download backup file**.
-2. In the Android app, sign in, open **History**, tap **Import old history** and pick the file.
+2. In the Android app, sign in, open **Progress**, scroll to Account, tap **Import old history** and pick the file.
 
 Importing adds to what's already saved and never removes anything, so importing twice is safe.
 

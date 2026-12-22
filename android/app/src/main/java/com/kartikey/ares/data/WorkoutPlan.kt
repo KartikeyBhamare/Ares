@@ -31,6 +31,27 @@ data class Exercise(val name: String, val sets: Int, val target: Target) {
 
 data class DayPlan(val title: String, val exercises: List<Exercise>) {
     val totalSets: Int get() = exercises.sumOf { it.sets }
+
+    /** A rest day: just the walk. */
+    val isRest: Boolean get() = exercises.none { it.hasDetails }
+
+    /**
+     * Roughly how long the workout takes: about 40 s per set of reps, the hold time for timed
+     * sets, and a rest after each set, rounded to 5 minutes. Null for a rest day.
+     */
+    val estimatedMinutes: Int?
+        get() {
+            if (isRest) return null
+            val seconds = exercises.sumOf { exercise ->
+                val work = when (val target = exercise.target) {
+                    is Target.Reps -> 40
+                    is Target.Seconds -> target.count
+                    is Target.Steps -> 0
+                }
+                exercise.sets * (work + WorkoutPlan.REST_SECONDS)
+            }
+            return maxOf(5, Math.round(seconds / 300.0).toInt() * 5)
+        }
 }
 
 /**

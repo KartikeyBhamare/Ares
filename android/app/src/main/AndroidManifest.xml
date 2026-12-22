@@ -6,10 +6,11 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ares_icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Ares"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Ares">
+        android:theme="@style/Theme.Ares.Starting">
 
         <activity
             android:name=".MainActivity"
