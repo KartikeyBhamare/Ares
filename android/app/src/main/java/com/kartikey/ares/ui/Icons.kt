@@ -25,9 +25,7 @@ object AresIcons {
 
     /** The Ares mark from the app icon (res/drawable/ic_launcher_foreground.xml). */
     val Mark: ImageVector = ImageVector.Builder("Mark", 108.dp, 108.dp, 108f, 108f)
-        .addGroup(pivotX = 54f, pivotY = 54f, scaleX = 0.9f, scaleY = 0.9f)
-        .addPath(addPathNodes("M54,29 L76,77 L64.5,77 L54,54.09 L43.5,77 L32,77 Z M31.75,59.25 h44.5 a2.75,2.75 0 0 1 2.75,2.75 v0 a2.75,2.75 0 0 1 -2.75,2.75 h-44.5 a2.75,2.75 0 0 1 -2.75,-2.75 v-0 a2.75,2.75 0 0 1 2.75,-2.75 Z M27.5,52 h1.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-1.5 a2,2 0 0 1 -2,-2 v-16 a2,2 0 0 1 2,-2 Z M79,52 h1.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-1.5 a2,2 0 0 1 -2,-2 v-16 a2,2 0 0 1 2,-2 Z M23.3,55.5 h0.9 a1.8,1.8 0 0 1 1.8,1.8 v9.4 a1.8,1.8 0 0 1 -1.8,1.8 h-0.9 a1.8,1.8 0 0 1 -1.8,-1.8 v-9.4 a1.8,1.8 0 0 1 1.8,-1.8 Z M83.8,55.5 h0.9 a1.8,1.8 0 0 1 1.8,1.8 v9.4 a1.8,1.8 0 0 1 -1.8,1.8 h-0.9 a1.8,1.8 0 0 1 -1.8,-1.8 v-9.4 a1.8,1.8 0 0 1 1.8,-1.8 Z"), fill = SolidColor(Color.Black))
-        .clearGroup()
+        .addPath(addPathNodes("M54,31 L74,75 L63.5,75 L54,54 L44.5,75 L34,75 Z"), fill = SolidColor(Color.Black))
         .build()
 
     private fun filled(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)

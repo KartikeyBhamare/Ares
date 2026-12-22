@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Ares mark: an "A" whose crossbar is a dumbbell. Drawn on the 108x108 adaptive-icon grid and
-     scaled to stay inside the 66dp safe zone. Also used for the splash screen and the monochrome icon. -->
+<!-- The Ares mark: a bold, open "A". Drawn on the 108x108 adaptive-icon grid, inside the 66dp
+     safe zone. Also used for the splash screen and the monochrome icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
-        <path android:fillColor="@color/ares_volt" android:pathData="M54,29 L76,77 L64.5,77 L54,54.09 L43.5,77 L32,77 Z" />
-        <path android:fillColor="@color/ares_volt" android:pathData="M31.75,59.25 h44.5 a2.75,2.75 0 0 1 2.75,2.75 v0 a2.75,2.75 0 0 1 -2.75,2.75 h-44.5 a2.75,2.75 0 0 1 -2.75,-2.75 v-0 a2.75,2.75 0 0 1 2.75,-2.75 Z" />
-        <path android:fillColor="@color/ares_volt" android:pathData="M27.5,52 h1.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-1.5 a2,2 0 0 1 -2,-2 v-16 a2,2 0 0 1 2,-2 Z M79,52 h1.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-1.5 a2,2 0 0 1 -2,-2 v-16 a2,2 0 0 1 2,-2 Z M23.3,55.5 h0.9 a1.8,1.8 0 0 1 1.8,1.8 v9.4 a1.8,1.8 0 0 1 -1.8,1.8 h-0.9 a1.8,1.8 0 0 1 -1.8,-1.8 v-9.4 a1.8,1.8 0 0 1 1.8,-1.8 Z M83.8,55.5 h0.9 a1.8,1.8 0 0 1 1.8,1.8 v9.4 a1.8,1.8 0 0 1 -1.8,1.8 h-0.9 a1.8,1.8 0 0 1 -1.8,-1.8 v-9.4 a1.8,1.8 0 0 1 1.8,-1.8 Z" />
-    </group>
+    <path android:fillColor="@color/ares_volt" android:pathData="M54,31 L74,75 L63.5,75 L54,54 L44.5,75 L34,75 Z" />
 </vector>
