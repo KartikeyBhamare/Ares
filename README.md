@@ -81,22 +81,22 @@ Every push to `main` builds the app. To build by hand: **Actions → Build Ares 
 workflow**. When it finishes, download **Ares-apk** from the run's page, unzip it, and open
 `app-release.apk` on your phone.
 
-## Building on your computer and installing over USB
+## Installing over USB (Windows)
 
-On Windows, `android/install.cmd` builds the app and installs it on a phone plugged in by USB,
-signed with the same key as the GitHub builds, so it installs over them and keeps your data.
+`android/install.cmd` installs Ares on a phone plugged into your PC. It doesn't need Android
+Studio: the first time, it downloads Google's `adb` tool (about 7 MB).
 
-One-time setup:
+1. On the phone, turn on **Developer options** (Settings → About phone → tap **Build number**
+   seven times), then turn on **USB debugging**. Plug it in and allow USB debugging when asked.
+2. Download the APK (from the **Ares-apk** artifact of a GitHub Actions run, or a file Claude
+   sends) into your Downloads folder.
+3. Double-click `android/install.cmd`. It installs the newest Ares APK in Downloads and opens
+   the app. You can also drop an `.apk` file onto `install.cmd`.
 
-1. Install [Android Studio](https://developer.android.com/studio) and open it once so it finishes
-   downloading the Android SDK. That also gives you Java and `adb`.
-2. On the phone, turn on **Developer options** (Settings → About phone → tap **Build number**
-   seven times), then turn on **USB debugging** in Developer options.
-3. Clone this repository, plug the phone in, and allow USB debugging when the phone asks.
-
-Then double-click `android/install.cmd` (or run `.\install.cmd` in the `android` folder). The
-first run asks for `google-services.json` and `ares-release.jks` and its password, and saves them
-as `android/app/google-services.json` and `android/keystore.properties`. Both are kept out of git.
+To build on your own computer instead, install Android Studio, put `google-services.json` in
+`android/app`, create `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`), and run `.\install.cmd -Build` in the `android` folder. Both files are kept out
+of git.
 
 ## Moving history from the old web version
 
