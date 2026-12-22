@@ -24,8 +24,9 @@ Do all of these, in order, without being asked:
    `-r` keeps the app's data. **Never uninstall Ares without asking**: workouts that aren't
    synced live only on the phone. Use `adb exec-out screencap -p` to check the change on the
    phone. With no phone connected (for example in a cloud session), skip this step and say so.
-4. **Commit and push to GitHub:** commit on the current branch with a short message that says
-   what changed for the user, then `git push`. Don't commit build output or the private files
+4. **Commit and push to GitHub:** `main` is the only working branch. Commit there with a short
+   message that says what changed for the user, then `git push origin main`. Don't create other
+   branches or pull requests unless asked, and don't commit build output or the private files
    above.
 
 ## Signing and Firebase files (first build on a new computer)
@@ -46,7 +47,8 @@ check with `apksigner verify --print-certs` and stop if it differs.
   Downloads folder. Never print the password.
 
 GitHub Actions has the same files as secrets (`GOOGLE_SERVICES_JSON`, `ARES_KEYSTORE_*`) and
-builds the APK on pushes to `main` and on pull requests.
+builds the APK on every push to `main`. Pushes to `main` also redeploy the old web
+version on Vercel.
 
 ## Project notes
 
