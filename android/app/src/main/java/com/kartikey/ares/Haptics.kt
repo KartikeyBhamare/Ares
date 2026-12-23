@@ -5,33 +5,19 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.View
+import java.lang.ref.WeakReference
 
 /**
- * The app's vibrations. Each is the phone's own short "click" or "tick" effect where it has one,
- * which feels like a single crisp click instead of a buzz; older phones get a very short pulse.
+ * The app's vibrations, all made of one single tick: the same tick the phone's keyboard makes.
+ * Every phone tunes that one to feel crisp, while the "click" effects some phones don't have turn
+ * into their default long buzz. It follows the phone's touch-feedback setting.
  */
 class Haptics(context: Context) {
 
-    /** How a tap in the app feels, from lightest to firmest. */
-    enum class Feel {
-        /** Steppers, which can be tapped many times in a row. */
-        Light,
-
-        /** Tabs, days, weeks and choices. */
-        Tap,
-
-        /** Holding a set to open its details. */
-        LongPress,
-
-        /** Saving, removing, or using Claude's plan. */
-        Confirm,
-
-        /** Something that didn't work, such as a clipboard that isn't a plan. */
-        Reject,
-    }
-
-    private val resolver = context.applicationContext.contentResolver
+    /** What a tap in the app is for. All are one tick except [Reject], a double tick. */
+    enum class Feel { Light, Tap, LongPress, Confirm, Reject }
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         context.getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -40,55 +26,43 @@ class Haptics(context: Context) {
         context.getSystemService(Vibrator::class.java)
     }
 
-    /** A tap in the app's screens. Off when the phone's touch feedback is turned off. */
-    fun feel(feel: Feel) {
-        if (!touchFeedbackOn()) return
-        when (feel) {
-            Feel.Light -> click(TICK, 0.5f, VibrationEffect.EFFECT_TICK)
-            Feel.Tap -> click(CLICK, 0.45f, VibrationEffect.EFFECT_TICK)
-            Feel.LongPress -> click(CLICK, 0.8f, VibrationEffect.EFFECT_CLICK)
-            Feel.Confirm -> click(CLICK, 0.7f, VibrationEffect.EFFECT_CLICK)
-            Feel.Reject -> pattern(listOf(CLICK to 0.5f, CLICK to 0.5f), gapMs = 70, VibrationEffect.EFFECT_DOUBLE_CLICK)
+    fun feel(feel: Feel) = if (feel == Feel.Reject) ticks(2, gapMs = 90) else ticks(1)
+
+    /** A set ticked. */
+    fun tick() = ticks(1)
+
+    /** A set un-ticked. */
+    fun untick() = ticks(1)
+
+    /** A timer ran out: three ticks, alongside the chime. */
+    fun timerDone() = ticks(3, gapMs = 130)
+
+    /** The day's workout finished. */
+    fun celebrate() = ticks(3, gapMs = 90)
+
+    private fun ticks(count: Int, gapMs: Long = 0) {
+        val view = screen?.get()
+        if (view == null) {
+            // No screen (shouldn't happen while the app is open): the shortest pulse the motor can make.
+            val v = vibrator ?: return
+            if (v.hasVibrator()) runCatching { v.vibrate(VibrationEffect.createOneShot(8, VibrationEffect.DEFAULT_AMPLITUDE)) }
+            return
+        }
+        repeat(count) { i ->
+            if (i == 0) {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            } else {
+                view.postDelayed({ view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }, gapMs * i)
+            }
         }
     }
 
-    /** A set ticked: one firm click. */
-    fun tick() = click(CLICK, 0.9f, VibrationEffect.EFFECT_CLICK)
+    companion object {
+        private var screen: WeakReference<View>? = null
 
-    /** A set un-ticked: a lighter tick, so undoing feels different from logging. */
-    fun untick() = click(TICK, 0.7f, VibrationEffect.EFFECT_TICK)
-
-    /** A timer ran out: three firm clicks, easy to notice mid-exercise without a long buzz. */
-    fun timerDone() = pattern(listOf(CLICK to 1f, CLICK to 1f, CLICK to 1f), gapMs = 140, VibrationEffect.EFFECT_HEAVY_CLICK)
-
-    /** The day's workout finished: clicks that grow stronger. */
-    fun celebrate() = pattern(listOf(CLICK to 0.4f, CLICK to 0.7f, CLICK to 1f), gapMs = 90, VibrationEffect.EFFECT_DOUBLE_CLICK)
-
-    private fun click(primitive: Int, scale: Float, predefined: Int) = pattern(listOf(primitive to scale), gapMs = 0, predefined)
-
-    /**
-     * Plays [clicks] as the phone's click primitives where it has them (Android 11+ with a good
-     * motor); otherwise its [predefined] effect (Android 10+); otherwise a very short pulse.
-     */
-    private fun pattern(clicks: List<Pair<Int, Float>>, gapMs: Int, predefined: Int) {
-        val v = vibrator ?: return
-        if (!v.hasVibrator()) return
-        val effect = when {
-            Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(*clicks.map { it.first }.distinct().toIntArray()) ->
-                VibrationEffect.startComposition().apply {
-                    clicks.forEachIndexed { i, (primitive, scale) -> addPrimitive(primitive, scale, if (i == 0) 0 else gapMs) }
-                }.compose()
-            Build.VERSION.SDK_INT >= 29 -> VibrationEffect.createPredefined(predefined)
-            else -> VibrationEffect.createOneShot(12L * clicks.size, VibrationEffect.DEFAULT_AMPLITUDE)
+        /** The app's window, which plays the ticks. Set by [MainActivity]. */
+        fun attach(view: View) {
+            screen = WeakReference(view)
         }
-        runCatching { v.vibrate(effect) }
-    }
-
-    private fun touchFeedbackOn(): Boolean =
-        Settings.System.getInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
-
-    private companion object {
-        val CLICK = if (Build.VERSION.SDK_INT >= 30) VibrationEffect.Composition.PRIMITIVE_CLICK else 0
-        val TICK = if (Build.VERSION.SDK_INT >= 30) VibrationEffect.Composition.PRIMITIVE_TICK else 0
     }
 }

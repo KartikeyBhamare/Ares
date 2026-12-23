@@ -175,7 +175,7 @@ fun rememberElapsedRealtime(): Long {
     return now
 }
 
-/** A tap's vibration, as the phone's own short click (see [Haptics]). */
+/** A tap's vibration: one crisp tick (see [Haptics]). */
 @Composable
 internal fun rememberHaptic(feel: Haptics.Feel = Haptics.Feel.Tap): () -> Unit {
     val context = LocalContext.current

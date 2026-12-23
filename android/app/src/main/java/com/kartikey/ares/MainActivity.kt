@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         setContent { AresTheme { AresApp(vm) } }
+        Haptics.attach(window.decorView)
         if (savedInstanceState == null) receive(intent)
     }
 
