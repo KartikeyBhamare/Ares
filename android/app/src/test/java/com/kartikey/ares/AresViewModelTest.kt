@@ -255,6 +255,12 @@ class AresViewModelTest {
         vm.closePlanBuilder()
         vm.receiveSharedReply("just a link")
         assertNotNull((vm.ui.value.planBuilder as PlanBuilderState.Writing).error)
+        vm.closePlanBuilder()
+
+        // No Claude app: the sheet says so.
+        vm.openPlanBuilder()
+        vm.claudeMissing()
+        assertNotNull((vm.ui.value.planBuilder as PlanBuilderState.Writing).error)
     }
 
     @Test

@@ -457,6 +457,17 @@ class ScreensTest {
     }
 
     /** The workout screen with the tab bar under it, as the app shows it. */
+    @Test
+    fun `notices are styled like the app`() {
+        val host = androidx.compose.material3.SnackbarHostState()
+        show {
+            AresSnackbarHost(host, Modifier.padding(top = 300.dp))
+            androidx.compose.runtime.LaunchedEffect(Unit) { host.showSnackbar("Your new plan is in. Tap the pencils to fine-tune it.") }
+        }
+        compose.onNodeWithText("Your new plan is in. Tap the pencils to fine-tune it.").assertExists()
+        save("snackbar")
+    }
+
     private fun showWorkout(state: UiState, actions: WorkoutActions, plan: WeeklyPlan = SamplePlan.week, log: WorkoutLog = this.log) = show {
         Box(Modifier.fillMaxSize()) {
             WorkoutScreen(state, log, plan, PaddingValues(top = 24.dp, bottom = 16.dp + 64.dp), actions)

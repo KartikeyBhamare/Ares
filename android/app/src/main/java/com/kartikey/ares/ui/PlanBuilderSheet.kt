@@ -54,6 +54,7 @@ fun PlanBuilderSheet(
     replacing: Boolean,
     onTextChange: (String) -> Unit,
     onAskedClaude: () -> Unit,
+    onClaudeMissing: () -> Unit,
     onClaudeReply: (reply: String?, quiet: Boolean) -> Boolean,
     onEditText: () -> Unit,
     onUse: () -> Unit,
@@ -77,14 +78,18 @@ fun PlanBuilderSheet(
         SheetColumn {
             PlanBuilderContent(
                 state, replacing, onTextChange, onEditText, onUse, onCancel = close,
-                onAskClaude = { if (context.askClaude(state.text.trim())) onAskedClaude() },
+                onAskClaude = { if (context.askClaude(state.text.trim())) onAskedClaude() else onClaudeMissing() },
                 onPasteClaude = { if (onClaudeReply(context.clipboardText(), false)) confirm() else reject() },
             )
         }
     }
 }
 
-/** Sends the text to the Claude app with Ares's instructions. False when there's no Claude app. */
+/**
+ * Sends the text to the Claude app with Ares's instructions. False when there's no Claude app.
+ * If Claude doesn't take shared text, the text is copied and Claude opened; the note about pasting
+ * is a system toast because it has to show over the Claude app, where Ares's own notices can't.
+ */
 private fun Context.askClaude(text: String): Boolean {
     val prompt = ClaudeHandoff.prompt(text)
     val share = Intent(Intent.ACTION_SEND)
@@ -99,7 +104,6 @@ private fun Context.askClaude(text: String): Boolean {
     }
     val open = packageManager.getLaunchIntentForPackage(ClaudeHandoff.CLAUDE_PACKAGE)
     if (open == null) {
-        Toast.makeText(this, "Install the Claude app first, and sign in to it.", Toast.LENGTH_LONG).show()
         return false
     }
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Ares plan request", prompt))

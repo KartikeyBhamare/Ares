@@ -1,7 +1,5 @@
 package com.kartikey.ares.ui
 
-import com.kartikey.ares.Haptics
-import androidx.compose.ui.platform.LocalContext
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -19,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kartikey.ares.Haptics
 import com.kartikey.ares.data.Band
 import kotlinx.coroutines.delay
 
@@ -179,4 +181,23 @@ internal fun rememberHaptic(feel: Haptics.Feel = Haptics.Feel.Tap): () -> Unit {
     val context = LocalContext.current
     val haptics = remember(context) { Haptics(context) }
     return remember(haptics, feel) { { haptics.feel(feel) } }
+}
+
+/** The app's notices ("Your new plan is in…"), styled like its cards instead of Material's grey bar. */
+@Composable
+fun AresSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(state, modifier.padding(horizontal = 16.dp)) { data ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(AresColors.Surface2)
+                .border(1.dp, AresColors.Line, RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(AresColors.Volt))
+            Text(data.visuals.message, style = AresType.Body, color = AresColors.Text, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        }
+    }
 }

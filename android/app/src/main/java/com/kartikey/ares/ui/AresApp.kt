@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -133,7 +132,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            SnackbarHost(
+            AresSnackbarHost(
                 snackbar,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = systemBottom + if (signedIn) TabBarHeight + 8.dp else 8.dp),
             )
@@ -144,6 +143,7 @@ fun AresApp(vm: AresViewModel = viewModel()) {
                     replacing = plan?.isEmpty == false,
                     onTextChange = vm::updatePlanText,
                     onAskedClaude = vm::askedClaude,
+                    onClaudeMissing = vm::claudeMissing,
                     onClaudeReply = vm::useClaudeReply,
                     onEditText = vm::editPlanText,
                     onUse = vm::useBuiltPlan,

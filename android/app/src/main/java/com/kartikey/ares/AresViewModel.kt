@@ -486,6 +486,12 @@ class AresViewModel(
         state.copy(planBuilder = builder.copy(askedClaude = true, error = null))
     }
 
+    /** "Ask Claude" with no Claude app on the phone: say so in the sheet. */
+    fun claudeMissing() = _ui.update { state ->
+        val builder = state.planBuilder as? PlanBuilderState.Writing ?: return@update state
+        state.copy(planBuilder = builder.copy(error = "Install the Claude app and sign in to it, then tap Ask Claude again.", askedClaude = false))
+    }
+
     /**
      * Reads Claude's reply from the clipboard. [quiet] is for the automatic check on returning to
      * Ares: anything that isn't a plan is ignored. Returns whether it was a plan.
