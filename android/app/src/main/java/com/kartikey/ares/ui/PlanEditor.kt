@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kartikey.ares.Haptics
 import com.kartikey.ares.data.Exercise
 import com.kartikey.ares.data.Target
 import kotlinx.coroutines.launch
@@ -83,7 +83,7 @@ internal fun ExerciseEditor(
     onDelete: (() -> Unit)?,
     onCancel: () -> Unit,
 ) {
-    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
+    val confirm = rememberHaptic(Haptics.Feel.Confirm)
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var timed by remember { mutableStateOf(existing?.isTimed ?: false) }
     var sets by remember { mutableIntStateOf(existing?.sets ?: 3) }

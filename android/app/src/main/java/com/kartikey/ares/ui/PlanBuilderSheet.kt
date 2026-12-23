@@ -26,12 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kartikey.ares.Haptics
 import com.kartikey.ares.PlanBuilderState
 import com.kartikey.ares.data.ClaudeHandoff
 import com.kartikey.ares.data.DayPlan
@@ -60,8 +60,8 @@ fun PlanBuilderSheet(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
-    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
-    val reject = rememberHaptic(HapticFeedbackType.Reject)
+    val confirm = rememberHaptic(Haptics.Feel.Confirm)
+    val reject = rememberHaptic(Haptics.Feel.Reject)
     AresSheet(onDismiss = onClose) { close ->
         // Back from the Claude app: read its reply off the clipboard as soon as Ares has focus again.
         val focused = LocalWindowInfo.current.isWindowFocused
@@ -175,7 +175,7 @@ private fun Write(
 
 @Composable
 private fun Review(state: PlanBuilderState.Review, replacing: Boolean, onEditText: () -> Unit, onUse: () -> Unit) {
-    val confirm = rememberHaptic(HapticFeedbackType.Confirm)
+    val confirm = rememberHaptic(Haptics.Feel.Confirm)
     val plan = state.plan
     val exercises = plan.days.values.sumOf { it.exercises.size }
     val days = plan.days.values.count { !it.isRest }

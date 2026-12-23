@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -64,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kartikey.ares.Haptics
 import com.kartikey.ares.ActiveTimer
 import com.kartikey.ares.UiState
 import com.kartikey.ares.WorkoutActions
@@ -682,7 +682,7 @@ private fun SetChip(
 ) {
     val done = entry != null
     val shape = RoundedCornerShape(15.dp)
-    val longPressTap = rememberHaptic(HapticFeedbackType.LongPress)
+    val longPressTap = rememberHaptic(Haptics.Feel.LongPress)
     val tint = AresColors.focusTint(day)
     val background by animateColorAsState(
         when {

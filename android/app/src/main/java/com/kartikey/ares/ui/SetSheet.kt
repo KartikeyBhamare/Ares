@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -39,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kartikey.ares.Haptics
 import com.kartikey.ares.WorkoutActions
 import com.kartikey.ares.data.Band
 import com.kartikey.ares.data.Exercise
@@ -199,7 +199,7 @@ internal fun Stepper(value: Int, step: Int, unit: String, modifier: Modifier = M
 
 @Composable
 private fun StepButton(symbol: String, label: String, primary: Boolean, compact: Boolean, onClick: () -> Unit) {
-    val tap = rememberHaptic(HapticFeedbackType.SegmentFrequentTick)
+    val tap = rememberHaptic(Haptics.Feel.Light)
     Box(
         Modifier
             .size(if (compact) 42.dp else 54.dp)
